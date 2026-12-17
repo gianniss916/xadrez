@@ -1,0 +1,18 @@
+{
+  "name": "ChessCoach - Treinador de Xadrez",
+  "short_name": "ChessCoach",
+  "description": "Exercícios de xadrez, analisador de partidas gratuito e treino contra bot.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#161512",
+  "theme_color": "#161512",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/wN.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
