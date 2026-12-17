@@ -1,5 +1,5 @@
 /* =========================================================================
-   ChessCoach — Lógica Completa (Tabuleiro, Stockfish, Exercícios, Revisão, Bot)
+   ChessCoach — Lógica Completa (v2: Sem Spoiler, Ritmo Calmo, Foco no Jogador)
    ========================================================================= */
 
 (() => {
@@ -20,18 +20,22 @@
     q: "Dama",
     k: "Rei"
   };
+  const CAPTURED_GLYPHS = {
+    w: { q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
+    b: { q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
+  };
 
   const SAMPLE_PGN = `[Event "Partida de Exemplo"]
 [White "Você"]
 [Black "Adversário"]
-[Result "0-1"]
+[Result "1-0"]
 
 1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. d3 h6 7. Nxf7 Kxf7 8. Qf3+ Ke6 9. Nc3 Nd4 10. Bxd5+ Kd6 11. Qf7 Nxc2+ 12. Kd2 Nxa1 13. Nb5+ Kc5 14. Nxc7 Qg5+ 15. Kd1 Qg4+ 16. f3 Qxg2 17. Be3+ Kb4 18. a3+ Ka4 19. Qe8+ Bd7 20. Qxd7+ b5 21. Qxb5# 1-0`;
 
   const pieceImgUrl = (piece) =>
     `${PIECE_BASE}${piece.color}${piece.type.toUpperCase()}.svg`;
 
-  // Sons leves via Web Audio (sem precisar baixar arquivos mp3)
+  // Sons leves via Web Audio
   const Sound = (() => {
     let ctx = null;
     let enabled = true;
@@ -89,7 +93,7 @@
   })();
 
   /* -----------------------------------------------------------------------
-     2. Persistência Local (Progresso, Rating e Caderno de Erros)
+     2. Persistência Local
      ----------------------------------------------------------------------- */
   const defaultStore = () => ({
     rating: 600,
@@ -134,6 +138,7 @@
     topExtra: $("top-extra"),
     bottomAvatar: $("bottom-avatar"),
     bottomName: $("bottom-name"),
+    bottomExtra: $("bottom-extra"),
     evalWrap: $("eval-bar-wrap"),
     evalFill: $("eval-bar-fill"),
     evalText: $("eval-bar-text"),
@@ -173,6 +178,7 @@
     btnLoadPgn: $("btn-load-pgn"),
     btnLoadSample: $("btn-load-sample"),
     reviewPerspective: $("review-perspective"),
+    optReviewOpponent: $("opt-review-opponent"),
     btnStartAnalysis: $("btn-start-analysis"),
     reviewProgressWrap: $("review-progress-wrap"),
     reviewProgressFill: $("review-progress-fill"),
@@ -189,13 +195,13 @@
     coachText: $("coach-text"),
     coachActions: $("coach-actions"),
     btnRetryBlunder: $("btn-retry-blunder"),
+    btnRevealBest: $("btn-reveal-best"),
     btnShowRefutation: $("btn-show-refutation"),
     btnSaveMistake: $("btn-save-mistake"),
     retryBanner: $("retry-banner"),
     retryBannerText: $("retry-banner-text"),
     btnExitRetry: $("btn-exit-retry"),
     btnGuidedMistakes: $("btn-guided-mistakes"),
-    guidedCount: $("guided-count"),
     btnMoveStart: $("btn-move-start"),
     btnMovePrev: $("btn-move-prev"),
     btnMoveNext: $("btn-move-next"),
@@ -207,6 +213,7 @@
     botDifficulty: $("bot-difficulty"),
     optBotEval: $("opt-bot-eval"),
     optBotLiveCoach: $("opt-bot-live-coach"),
+    optBotShowBest: $("opt-bot-show-best"),
     optBotHints: $("opt-bot-hints"),
     btnBotNew: $("btn-bot-new"),
     btnBotUndo: $("btn-bot-undo"),
@@ -216,7 +223,9 @@
     botLiveCard: $("bot-live-card"),
     botCoachBadge: $("bot-coach-badge"),
     botCoachTitle: $("bot-coach-title"),
-    botCoachText: $("bot-coach-text")
+    botCoachText: $("bot-coach-text"),
+    botLiveActions: $("bot-live-actions"),
+    btnBotRetryLast: $("btn-bot-retry-last")
   };
 
   /* -----------------------------------------------------------------------
@@ -231,23 +240,19 @@
     let currentInfo = null;
     let currentTurn = "w";
 
-    const setStatus = (state, text) => {
+    const setStatus = (stateName, text) => {
       const dot = DOM.engineStatus.querySelector(".dot");
       const label = DOM.engineStatus.querySelector(".engine-txt");
-      dot.className = `dot ${state}`;
+      dot.className = `dot ${stateName}`;
       label.textContent = text;
     };
 
     const init = async () => {
       setStatus("loading", "Iniciando motor...");
       try {
-        // Tenta carregar stockfish.js local primeiro; se não existir, busca via CDN como Blob
-        let blobUrl = null;
         try {
           const localRes = await fetch("./stockfish.js", { method: "HEAD" });
-          if (localRes.ok) {
-            worker = new Worker("./stockfish.js");
-          }
+          if (localRes.ok) worker = new Worker("./stockfish.js");
         } catch {
           // Segue para CDN
         }
@@ -256,7 +261,7 @@
           const res = await fetch(CDN_URL);
           if (!res.ok) throw new Error("Falha ao baixar Stockfish");
           const code = await res.text();
-          blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+          const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
           worker = new Worker(blobUrl);
         }
 
@@ -338,11 +343,8 @@
           worker.postMessage("stop");
           worker.postMessage(`setoption name Skill Level value ${skill}`);
           worker.postMessage(`position fen ${fen}`);
-          if (movetime) {
-            worker.postMessage(`go movetime ${movetime}`);
-          } else {
-            worker.postMessage(`go depth ${depth}`);
-          }
+          if (movetime) worker.postMessage(`go movetime ${movetime}`);
+          else worker.postMessage(`go depth ${depth}`);
         });
 
       queue = queue.then(job, job);
@@ -357,7 +359,7 @@
   })();
 
   /* -----------------------------------------------------------------------
-     5. Funções Auxiliares de Avaliação & Classificação de Lances
+     5. Funções Auxiliares de Avaliação, Material e Explicação em Português
      ----------------------------------------------------------------------- */
   const cpToWinPct = (cp) => {
     const clamped = Math.max(-1500, Math.min(1500, cp));
@@ -386,12 +388,11 @@
       whitePct = Math.max(4, Math.min(96, cpToWinPct(cp || 0)));
     }
 
-    // Se tabuleiro está virado (pretas embaixo), invertemos visualmente o preenchimento
     const fillPct = state.flipped ? 100 - whitePct : whitePct;
     DOM.evalFill.style.height = `${fillPct}%`;
     DOM.evalText.textContent = formatEvalText(cp, mate);
 
-    const blackBetter = (mate !== null ? mate < 0 : (cp || 0) < 0);
+    const blackBetter = mate !== null ? mate < 0 : (cp || 0) < 0;
     DOM.evalWrap.classList.toggle("black-adv", state.flipped ? !blackBetter : blackBetter);
   };
 
@@ -457,31 +458,79 @@
     return total;
   };
 
-  // Traduz a matemática do Stockfish em uma explicação humana em português
-  const explainMove = (item) => {
+  // Calcula peças capturadas e vantagem de material (+3, etc.)
+  const updateMaterialDisplay = () => {
+    if (state.activeTab === "puzzles") {
+      DOM.topExtra.textContent = "";
+      DOM.bottomExtra.textContent = "";
+      return;
+    }
+
+    const chess = getActiveChess();
+    const startCounts = { q: 1, r: 2, b: 2, n: 2, p: 8 };
+    const current = {
+      w: { q: 0, r: 0, b: 0, n: 0, p: 0 },
+      b: { q: 0, r: 0, b: 0, n: 0, p: 0 }
+    };
+
+    const board = chess.board();
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (p && p.type !== "k") current[p.color][p.type]++;
+      }
+    }
+
+    const buildCapturedText = (capturerColor) => {
+      const victim = capturerColor === "w" ? "b" : "w";
+      let str = "";
+      ["q", "r", "b", "n", "p"].forEach((t) => {
+        const missing = Math.max(0, startCounts[t] - current[victim][t]);
+        str += CAPTURED_GLYPHS[victim][t].repeat(missing);
+      });
+      return str;
+    };
+
+    const diffWhite = calcMaterial(chess, "w") - calcMaterial(chess, "b");
+    const whiteText = `${buildCapturedText("w")}${diffWhite > 0 ? ` +${diffWhite}` : ""}`.trim();
+    const blackText = `${buildCapturedText("b")}${diffWhite < 0 ? ` +${Math.abs(diffWhite)}` : ""}`.trim();
+
+    // Se flipped=false: Pretas em cima, Brancas embaixo
+    DOM.topExtra.textContent = state.flipped ? whiteText : blackText;
+    DOM.bottomExtra.textContent = state.flipped ? blackText : whiteText;
+  };
+
+  // Traduz a matemática do Stockfish em explicação humana — com controle de spoiler!
+  const explainMove = (item, { revealBest = true, isReview = false } = {}) => {
     const { cls, fenBefore, fenAfter, bestMove, evalBefore, evalAfter, color, san } = item;
     const sign = color === "w" ? 1 : -1;
-    const bestSan = uciToSan(fenBefore, bestMove);
+    const bestSan = revealBest ? uciToSan(fenBefore, bestMove) : "";
 
     if (cls === "best") {
       return `Excelente! ${san} foi a melhor jogada possível nessa posição.`;
     }
     if (cls === "good") {
-      return `Bom lance (${san}). Mantém sua posição sólida.${bestSan && bestSan !== san ? ` O motor preferia levemente ${bestSan}.` : ""}`;
+      return `Bom lance (${san}). Mantém sua posição sólida.${revealBest && bestSan && bestSan !== san ? ` O motor preferia levemente ${bestSan}.` : ""}`;
     }
 
-    // 1. Checa se permitiu xeque-mate
+    const bestSuffix = revealBest && bestSan
+      ? ` O melhor lance era ${bestSan}.`
+      : isReview
+        ? " Busque uma jogada melhor clicando em '🎯 Tentar Corrigir'!"
+        : "";
+
+    // 1. Permitiu xeque-mate
     if (evalAfter.mate !== null && evalAfter.mate * sign < 0) {
       const m = Math.abs(evalAfter.mate);
-      return `Cuidado! ${san} permite xeque-mate forçado em ${m} lance${m > 1 ? "s" : ""}. O melhor era jogar ${bestSan}.`;
+      return `Cuidado! ${san} permite xeque-mate forçado em ${m} lance${m > 1 ? "s" : ""}.${bestSuffix}`;
     }
 
-    // 2. Checa se deixou passar xeque-mate
+    // 2. Deixou passar xeque-mate
     if (evalBefore.mate !== null && evalBefore.mate * sign > 0 && !(evalAfter.mate !== null && evalAfter.mate * sign > 0)) {
-      return `Você deixou passar uma sequência de xeque-mate! O lance vencedor era ${bestSan}.`;
+      return `Você deixou passar uma chance de xeque-mate forçado!${bestSuffix}`;
     }
 
-    // 3. Simula a refutação (punição) do Stockfish para detectar qual peça foi entregue!
+    // 3. Simula a refutação (punição) para identificar qual peça foi entregue
     const pv = evalAfter.pv || [];
     if (pv.length > 0) {
       const sim = new Chess(fenAfter);
@@ -503,14 +552,14 @@
       const lostMaterial = diffStart - diffEnd;
 
       if (firstCapturedPiece && lostMaterial >= 2) {
-        return `Você deixou seu ${firstCapturedPiece} em ${capturedSquare} sem proteção (ou em desvantagem) e perde material! Clique em "Ver Punição" para assistir. O melhor era ${bestSan}.`;
+        return `Você deixou seu ${firstCapturedPiece} em ${capturedSquare} vulnerável e perde material na sequência!${bestSuffix}`;
       }
       if (lostMaterial >= 2) {
-        return `Esse lance permite um golpe tático do adversário que faz você perder material. Clique em "Ver Punição" para ver a sequência. O melhor era ${bestSan}.`;
+        return `Esse lance permite um golpe tático do adversário que faz você perder material.${bestSuffix}`;
       }
     }
 
-    // 4. Checa se perdeu uma captura tática (bestMove era captura)
+    // 4. Perdeu captura tática
     const tmpBefore = new Chess(fenBefore);
     if (bestMove && bestMove.length >= 4) {
       const bestObj = tmpBefore.move({
@@ -520,33 +569,35 @@
       });
       if (bestObj && bestObj.captured) {
         const capName = PIECE_NAMES_PT[bestObj.captured];
-        return `Você deixou passar a chance de capturar o ${capName} adversário com ${bestSan}!`;
+        if (revealBest && bestSan) {
+          return `Você deixou passar a chance de capturar o ${capName} adversário com ${bestSan}!`;
+        }
+        return `Você deixou passar uma ótima chance tática de ganhar material!${bestSuffix}`;
       }
     }
 
     if (cls === "blunder") {
-      return `Gafe importante com ${san}: sua avaliação caiu bastante. Tente encontrar ${bestSan} ou clique em "Ver Punição".`;
+      return `Gafe importante com ${san}: sua posição piorou bastante.${bestSuffix}`;
     }
     if (cls === "mistake") {
-      return `Erro com ${san} que entregou vantagem ao adversário. Uma continuação bem mais forte era ${bestSan}.`;
+      return `Erro com ${san} que entregou vantagem ao adversário.${bestSuffix}`;
     }
-    return `Pequena imprecisão com ${san}. O lance mais preciso aqui era ${bestSan}.`;
+    return `Pequena imprecisão com ${san}. Havia uma continuação mais precisa.${bestSuffix}`;
   };
 
   /* -----------------------------------------------------------------------
      6. Estado Global do Aplicativo
      ----------------------------------------------------------------------- */
   const state = {
-    activeTab: "puzzles", // puzzles | review | bot
+    activeTab: "puzzles",
     flipped: false,
     selectedSq: null,
     legalTargets: [],
-    lastMove: null, // { from, to }
+    lastMove: null,
     hintSq: null,
-    arrows: [], // [{ from, to, color }]
-    squareBadge: null, // { sq, cls, text }
+    arrows: [],
+    squareBadge: null,
 
-    // Drag & Drop state
     drag: {
       active: false,
       pointerId: null,
@@ -557,7 +608,6 @@
       moved: false
     },
 
-    // Aba 1: Puzzles
     puzzles: {
       category: "tactics",
       current: null,
@@ -569,12 +619,11 @@
       solvedCurrent: false
     },
 
-    // Aba 2: Revisão
     review: {
       chess: new Chess(),
-      moves: [], // Array de lances com análise
-      fens: [], // fens[0] = inicial, fens[i] = após lance i-1
-      index: 0, // 0..moves.length
+      moves: [],
+      fens: [],
+      index: 0,
       whiteName: "Brancas",
       blackName: "Pretas",
       perspective: "w",
@@ -583,27 +632,28 @@
       abortAnalysis: false,
       retryMode: false,
       retryChess: null,
-      retryMoveIdx: -1, // Índice em moves[]
+      retryMoveIdx: -1,
       guidedQueue: [],
-      guidedPos: 0,
+      inGuidedMode: false,
       refutationTimer: null,
       showingRefutation: false
     },
 
-    // Aba 3: Bot
     bot: {
       chess: new Chess(),
       playerColor: "w",
       skill: 4,
       thinking: false,
       gameOver: false,
+      moveToken: 0, // Evita conflito se desfizer/reiniciar durante a pausa do bot
+      lastPlayerMoveInfo: null, // Guarda avaliação do último lance do jogador
       lastEvalBeforePlayer: { cp: 20, mate: null, bestMove: null, pv: [] },
       currentEval: { cp: 20, mate: null, bestMove: null, pv: [] }
     }
   };
 
   /* -----------------------------------------------------------------------
-     7. Motor de Renderização do Tabuleiro + Arrastar e Soltar (Pointer Events)
+     7. Renderização do Tabuleiro + Arrastar e Soltar (Pointer Events)
      ----------------------------------------------------------------------- */
   const getActiveChess = () => {
     if (state.activeTab === "puzzles") return state.puzzles.chess;
@@ -732,7 +782,6 @@
           sqEl.classList.add("in-check");
         }
 
-        // Coordenadas nas bordas
         if (c === 0) {
           const rankSpan = document.createElement("span");
           rankSpan.className = "sq-coord rank";
@@ -746,7 +795,6 @@
           sqEl.appendChild(fileSpan);
         }
 
-        // Peça
         if (piece) {
           const img = document.createElement("img");
           img.src = pieceImgUrl(piece);
@@ -759,14 +807,12 @@
           sqEl.appendChild(img);
         }
 
-        // Pontos de lances legais
         if (showDots && state.legalTargets.includes(sqName)) {
           const ind = document.createElement("span");
           ind.className = piece ? "legal-capture" : "legal-dot";
           sqEl.appendChild(ind);
         }
 
-        // Selo de classificação (⭐, ?!, ?, ??)
         if (state.squareBadge && state.squareBadge.sq === sqName) {
           const badge = document.createElement("span");
           badge.className = `move-badge ${state.squareBadge.cls}`;
@@ -779,9 +825,9 @@
     }
 
     renderArrows();
+    updateMaterialDisplay();
   };
 
-  // Modal de promoção de peão
   const askPromotion = (color) =>
     new Promise((resolve) => {
       DOM.promoChoices.innerHTML = "";
@@ -801,7 +847,6 @@
       DOM.promoModal.classList.remove("hidden");
     });
 
-  // Tentativa unificada de jogada (usada tanto por arrastar quanto por toque)
   const attemptUserMove = async (from, to) => {
     const chess = getActiveChess();
     const legalMoves = chess.moves({ square: from, verbose: true }).filter((m) => m.to === to);
@@ -824,7 +869,6 @@
     return true;
   };
 
-  // Pointer Events no tabuleiro (Arrastar com o dedo/mouse + Toque!)
   const setupBoardPointerEvents = () => {
     const resetDrag = () => {
       state.drag.active = false;
@@ -844,7 +888,6 @@
       const sq = sqEl.dataset.sq;
       const chess = getActiveChess();
 
-      // Se clicou num destino válido da peça já selecionada -> executa toque-para-mover!
       if (state.selectedSq && state.legalTargets.includes(sq)) {
         attemptUserMove(state.selectedSq, sq);
         return;
@@ -857,7 +900,6 @@
         return;
       }
 
-      // Seleciona a peça e prepara arrastar
       state.selectedSq = sq;
       state.legalTargets = chess.moves({ square: sq, verbose: true }).map((m) => m.to);
 
@@ -872,7 +914,7 @@
       try {
         DOM.board.setPointerCapture(e.pointerId);
       } catch {
-        // Ignora se navegador não suportar
+        // Ignora se não suportado
       }
 
       renderBoard();
@@ -890,7 +932,6 @@
         DOM.dragGhost.style.height = `${sqSize * 1.08}px`;
         DOM.dragGhost.classList.remove("hidden");
 
-        // Escurece a peça de origem sem re-renderizar o DOM inteiro
         const originImg = DOM.board.querySelector(`.sq[data-sq="${state.drag.fromSq}"] .piece`);
         if (originImg) originImg.classList.add("dragging-origin");
       }
@@ -917,7 +958,6 @@
           attemptUserMove(fromSq, toSq);
           return;
         }
-        // Soltou fora ou numa casa inválida: limpa ou mantém se soltou na origem
         if (toSq !== fromSq) clearSelection();
         renderBoard();
       }
@@ -928,10 +968,11 @@
   };
 
   /* -----------------------------------------------------------------------
-     8. ABA 1: ACADEMIA DE EXERCÍCIOS (PUZZLES)
+     8. ABA 1: ACADEMIA DE EXERCÍCIOS (INCLUINDO MODO MISTO)
      ----------------------------------------------------------------------- */
   const getPuzzlesForCategory = (cat) => {
     if (cat === "mistakes") return store.mistakes;
+    if (cat === "mixed") return [...(window.CHESS_PUZZLES || [])];
     return (window.CHESS_PUZZLES || [])
       .filter((p) => p.category === cat)
       .sort((a, b) => a.rating - b.rating);
@@ -980,14 +1021,17 @@
 
     let chosen = forceSpecific;
     if (!chosen) {
-      // Escolhe o próximo ainda não resolvido, priorizando dificuldade próxima ao nível do usuário
-      const unsolved = list.filter((p) => !store.solvedIds.includes(p.id));
-      if (unsolved.length) {
-        chosen = unsolved[0];
+      if (cat === "mixed") {
+        const pool = list.filter((p) => !state.puzzles.current || p.id !== state.puzzles.current.id);
+        chosen = pool[Math.floor(Math.random() * pool.length)] || list[0];
       } else {
-        // Todos resolvidos nessa categoria: escolhe outro diferente do atual
-        const others = list.filter((p) => !state.puzzles.current || p.id !== state.puzzles.current.id);
-        chosen = others.length ? others[Math.floor(Math.random() * others.length)] : list[0];
+        const unsolved = list.filter((p) => !store.solvedIds.includes(p.id));
+        if (unsolved.length) {
+          chosen = unsolved[0];
+        } else {
+          const others = list.filter((p) => !state.puzzles.current || p.id !== state.puzzles.current.id);
+          chosen = others.length ? others[Math.floor(Math.random() * others.length)] : list[0];
+        }
       }
     }
 
@@ -1008,12 +1052,22 @@
     state.squareBadge = null;
 
     const totalPlayerMoves = Math.ceil(chosen.moves.length / 2);
-    DOM.puzzleThemeBadge.textContent = chosen.theme || "Exercício";
-    DOM.puzzleDiffLabel.textContent = chosen.rating ? `Nível ${chosen.rating}` : "Seu erro";
-    DOM.puzzleTitle.textContent = chosen.title;
-    DOM.puzzleDesc.textContent = `${chosen.desc} (${totalPlayerMoves} lance${totalPlayerMoves > 1 ? "s" : ""})`;
-    setPuzzleFeedback(null, "");
+    const sideLabel = playerTurn === "w" ? "Brancas jogam" : "Pretas jogam";
 
+    if (cat === "mixed") {
+      // No modo misto, não entregamos o tema antes para treinar visão de partida real!
+      DOM.puzzleThemeBadge.textContent = "🎲 Desafio Misto";
+      DOM.puzzleDiffLabel.textContent = `Nível ${chosen.rating}`;
+      DOM.puzzleTitle.textContent = `${sideLabel} • Encontre o melhor lance!`;
+      DOM.puzzleDesc.textContent = "Pode ser uma tática ou uma sequência de xeque-mate. Analise com calma!";
+    } else {
+      DOM.puzzleThemeBadge.textContent = chosen.theme || "Exercício";
+      DOM.puzzleDiffLabel.textContent = chosen.rating ? `Nível ${chosen.rating}` : "Seu erro";
+      DOM.puzzleTitle.textContent = chosen.title;
+      DOM.puzzleDesc.textContent = `${chosen.desc} (${totalPlayerMoves} lance${totalPlayerMoves > 1 ? "s" : ""})`;
+    }
+
+    setPuzzleFeedback(null, "");
     const solvedInCat = list.filter((p) => store.solvedIds.includes(p.id)).length;
     DOM.puzzleProgressNote.textContent = `Resolvidos nesta categoria: ${solvedInCat} de ${list.length}`;
 
@@ -1032,7 +1086,6 @@
     const expectedUci = pz.moves[state.puzzles.step];
     const playedUci = `${from}${to}${promotion || ""}`;
 
-    // Testa o lance numa cópia para checar também se deu mate alternativo no último lance
     const testChess = new Chess(state.puzzles.chess.fen());
     const moveObj = testChess.move({ from, to, promotion });
     if (!moveObj) return;
@@ -1053,7 +1106,6 @@
       Sound.error();
       setPuzzleFeedback("error", "❌ Não é esse o melhor lance. Tente novamente ou clique em Dica!");
 
-      // Mostra rapidamente o lance errado e volta
       state.puzzles.chess.move({ from, to, promotion });
       state.lastMove = { from, to };
       state.squareBadge = { sq: to, cls: "blunder", text: "✕" };
@@ -1066,11 +1118,10 @@
         state.squareBadge = null;
         state.puzzles.locked = false;
         renderBoard();
-      }, 550);
+      }, 650);
       return;
     }
 
-    // Lance correto!
     state.puzzles.chess.move({ from, to, promotion });
     state.lastMove = { from, to };
     state.hintSq = null;
@@ -1085,7 +1136,6 @@
     state.puzzles.step++;
     renderBoard();
 
-    // Terminou o exercício?
     if (state.puzzles.step >= pz.moves.length || state.puzzles.chess.in_checkmate()) {
       state.puzzles.solvedCurrent = true;
       Sound.success();
@@ -1098,14 +1148,14 @@
       }
       saveStore();
       updatePuzzleStatsUI();
-      setPuzzleFeedback("success", "🎉 Perfeito! Exercício concluído! Clique em 'Próximo' para continuar.");
+      const extraInfo = state.puzzles.category === "mixed" ? ` (Tema: ${pz.theme})` : "";
+      setPuzzleFeedback("success", `🎉 Perfeito! Exercício concluído!${extraInfo} Clique em 'Próximo'.`);
       const list = getPuzzlesForCategory(state.puzzles.category);
       const solvedInCat = list.filter((p) => store.solvedIds.includes(p.id)).length;
       DOM.puzzleProgressNote.textContent = `Resolvidos nesta categoria: ${solvedInCat} de ${list.length}`;
       return;
     }
 
-    // Resposta automática do adversário (nos exercícios de 2, 3, 4 ou 5 lances)
     const remaining = Math.ceil((pz.moves.length - state.puzzles.step) / 2);
     setPuzzleFeedback("info", `✅ Ótimo lance! Faltam ${remaining} lance${remaining > 1 ? "s" : ""}...`);
     state.puzzles.locked = true;
@@ -1130,7 +1180,7 @@
       state.puzzles.step++;
       state.puzzles.locked = false;
       renderBoard();
-    }, 420);
+    }, 520);
   };
 
   const givePuzzleHint = () => {
@@ -1161,7 +1211,7 @@
 
     state.puzzles.failedOnce = true;
     state.puzzles.locked = true;
-    setPuzzleFeedback("info", "👁️ Mostrando a sequência correta...");
+    setPuzzleFeedback("info", "👁️ Mostrando a sequência correta com calma...");
 
     const playNextStep = () => {
       if (state.activeTab !== "puzzles" || state.puzzles.current !== pz) return;
@@ -1182,14 +1232,14 @@
       Sound.move();
       state.puzzles.step++;
       renderBoard();
-      setTimeout(playNextStep, 650);
+      setTimeout(playNextStep, 900);
     };
 
     playNextStep();
   };
 
   /* -----------------------------------------------------------------------
-     9. ABA 2: REVISAR PARTIDA (CHESS.COM + PGN + ANALISADOR + CORRIGIR GAFES)
+     9. ABA 2: REVISAR PARTIDA (SEM SPOILER + FILTRO ADVERSÁRIO + FILA LIMPA)
      ----------------------------------------------------------------------- */
   const stopRefutationAnimation = () => {
     if (state.review.refutationTimer) {
@@ -1276,9 +1326,9 @@
     stopRefutationAnimation();
     state.review.abortAnalysis = true;
     state.review.retryMode = false;
+    state.review.inGuidedMode = false;
 
     const parser = new Chess();
-    // Limpa anotações extras de relógio que às vezes atrapalham versões antigas
     const cleanPgn = pgnText.replace(/\{[^}]*\}/g, "").trim();
     if (!parser.load_pgn(cleanPgn, { sloppy: true })) {
       alert("Não foi possível ler esse PGN. Confira se colou o texto completo da partida.");
@@ -1295,7 +1345,6 @@
     state.review.whiteName = header.White || "Brancas";
     state.review.blackName = header.Black || "Pretas";
 
-    // Reconstrói FEN de cada posição
     const replay = new Chess();
     const fens = [replay.fen()];
     const moves = history.map((m, idx) => {
@@ -1320,7 +1369,8 @@
         label: "",
         badge: "",
         winDrop: 0,
-        explanation: ""
+        revealed: false, // Só mostra o melhor lance se o usuário revelar ou acertar!
+        fixed: false // Marca quando o usuário já corrigiu essa gafe/erro!
       };
     });
 
@@ -1351,6 +1401,12 @@
     goToReviewIndex(0);
   };
 
+  const shouldShowMoveReview = (mv) => {
+    if (!mv) return false;
+    if (mv.color === state.review.perspective) return true;
+    return DOM.optReviewOpponent.checked;
+  };
+
   const renderMoveList = () => {
     DOM.moveList.innerHTML = "";
     const moves = state.review.moves;
@@ -1369,16 +1425,52 @@
         const btn = document.createElement("button");
         btn.className = "move-chip";
         btn.dataset.idx = mv.index + 1;
-        btn.innerHTML = `
-          <span>${mv.san}</span>
-          ${mv.cls ? `<span class="move-tag ${mv.cls}">${mv.badge}</span>` : ""}
-        `;
+
+        let tagHtml = "";
+        if (state.review.analyzed && mv.cls && shouldShowMoveReview(mv)) {
+          if (mv.fixed) {
+            tagHtml = `<span class="move-tag best" title="Erro já corrigido">✅</span>`;
+          } else {
+            tagHtml = `<span class="move-tag ${mv.cls}">${mv.badge}</span>`;
+          }
+        }
+
+        btn.innerHTML = `<span>${mv.san}</span>${tagHtml}`;
         btn.addEventListener("click", () => {
           exitRetryMode(false);
           goToReviewIndex(mv.index + 1);
         });
         DOM.moveList.appendChild(btn);
       });
+    }
+  };
+
+  const refreshGuidedButton = () => {
+    if (!state.review.analyzed) {
+      DOM.btnGuidedMistakes.classList.add("hidden");
+      return;
+    }
+    const pColor = state.review.perspective;
+    const allBad = state.review.moves.filter(
+      (m) => m.color === pColor && (m.cls === "mistake" || m.cls === "blunder")
+    );
+    const remaining = allBad.filter((m) => !m.fixed).map((m) => m.index);
+    state.review.guidedQueue = remaining;
+
+    if (allBad.length === 0) {
+      DOM.btnGuidedMistakes.classList.add("hidden");
+      return;
+    }
+
+    DOM.btnGuidedMistakes.classList.remove("hidden");
+    if (remaining.length > 0) {
+      DOM.btnGuidedMistakes.disabled = false;
+      DOM.btnGuidedMistakes.className = "btn btn-accent full-width";
+      DOM.btnGuidedMistakes.textContent = `🎯 Modo Corrigir Minhas Gafes (${remaining.length})`;
+    } else {
+      DOM.btnGuidedMistakes.disabled = true;
+      DOM.btnGuidedMistakes.className = "btn btn-primary full-width";
+      DOM.btnGuidedMistakes.textContent = "🏆 Todas as gafes desta partida foram corrigidas!";
     }
   };
 
@@ -1394,7 +1486,6 @@
     state.arrows = [];
     state.squareBadge = null;
 
-    // Atualiza destaque na lista de lances
     DOM.moveList.querySelectorAll(".move-chip").forEach((el) => {
       const active = parseInt(el.dataset.idx, 10) === safeIdx;
       el.classList.toggle("active", active);
@@ -1404,9 +1495,14 @@
     if (safeIdx === 0) {
       state.lastMove = null;
       updateEvalBar(20, null, state.review.analyzed);
-      setCoachCard("info", "ℹ️", "Posição Inicial", state.review.analyzed
-        ? "Use as setas abaixo ou clique nos lances para revisar a partida."
-        : "Clique em 'Analisar Partida' para descobrir seus acertos, erros e gafes.");
+      setCoachCard(
+        "info",
+        "ℹ️",
+        "Posição Inicial",
+        state.review.analyzed
+          ? "Use as setas abaixo ou clique nos lances para revisar sua partida."
+          : "Clique em 'Analisar Partida' para descobrir seus acertos, erros e gafes."
+      );
       DOM.coachActions.classList.add("hidden");
     } else {
       const mv = state.review.moves[safeIdx - 1];
@@ -1414,18 +1510,39 @@
 
       if (state.review.analyzed && mv.evalAfter) {
         updateEvalBar(mv.evalAfter.cp, mv.evalAfter.mate, true);
-        state.squareBadge = { sq: mv.to, cls: mv.cls, text: mv.badge };
 
-        // Mostra seta verde do melhor lance se o jogador errou
-        if ((mv.cls === "inaccuracy" || mv.cls === "mistake" || mv.cls === "blunder") && mv.bestMove) {
-          state.arrows = [{ from: mv.bestMove.slice(0, 2), to: mv.bestMove.slice(2, 4), color: "green" }];
+        // Se for lance do adversário e o usuário escolheu NÃO ver erros do adversário
+        if (!shouldShowMoveReview(mv)) {
+          setCoachCard(
+            "info",
+            "♟️",
+            `Adversário jogou ${mv.san}`,
+            "Focando nos seus lances. (Ligue 'Mostrar também erros do adversário' acima se quiser analisar os lances dele.)"
+          );
+          DOM.coachActions.classList.add("hidden");
+        } else {
+          const isError = mv.cls === "inaccuracy" || mv.cls === "mistake" || mv.cls === "blunder";
+          state.squareBadge = mv.fixed
+            ? { sq: mv.to, cls: "best", text: "✅" }
+            : { sq: mv.to, cls: mv.cls, text: mv.badge };
+
+          // Sem spoiler! Só desenha seta verde e cita melhor lance se já foi revelado ou corrigido
+          const showBest = !isError || mv.revealed || mv.fixed;
+          if (isError && showBest && mv.bestMove) {
+            state.arrows = [{ from: mv.bestMove.slice(0, 2), to: mv.bestMove.slice(2, 4), color: "green" }];
+          }
+
+          const who = mv.color === state.review.perspective ? "Você" : "Adversário";
+          const titleSuffix = mv.fixed ? " • Corrigido ✅" : "";
+          const explanation = explainMove(mv, { revealBest: showBest, isReview: true });
+          setCoachCard(mv.fixed ? "best" : mv.cls, mv.fixed ? "✅" : mv.symbol, `${mv.label} — ${mv.san} (${who})${titleSuffix}`, explanation);
+
+          DOM.coachActions.classList.toggle("hidden", !isError);
+          if (isError) {
+            DOM.btnRevealBest.classList.toggle("hidden", showBest);
+            DOM.btnRetryBlunder.textContent = mv.fixed ? "🔄 Treinar de Novo" : "🎯 Tentar Corrigir";
+          }
         }
-
-        const who = mv.color === "w" ? "Brancas" : "Pretas";
-        setCoachCard(mv.cls, mv.symbol, `${mv.label} — ${mv.san} (${who})`, mv.explanation);
-
-        const isError = mv.cls === "mistake" || mv.cls === "blunder" || mv.cls === "inaccuracy";
-        DOM.coachActions.classList.toggle("hidden", !isError);
       } else {
         updateEvalBar(0, null, false);
         setCoachCard("info", "♟️", `Lance ${Math.ceil(safeIdx / 2)}: ${mv.san}`, "Clique em 'Analisar Partida' para ver a avaliação desse movimento.");
@@ -1472,7 +1589,6 @@
       DOM.reviewProgressFill.style.width = `${pct}%`;
       DOM.reviewProgressText.textContent = `Analisando posição ${i + 1} de ${fens.length}...`;
 
-      // Checa fim de jogo imediato antes de chamar o motor
       const tmp = new Chess(fens[i]);
       if (tmp.in_checkmate()) {
         const winnerIsWhite = tmp.turn() === "b";
@@ -1494,7 +1610,6 @@
       return;
     }
 
-    // Classifica cada lance
     state.review.moves.forEach((mv, idx) => {
       mv.evalBefore = evals[idx];
       mv.evalAfter = evals[idx + 1];
@@ -1505,7 +1620,8 @@
       mv.label = c.label;
       mv.badge = c.badge;
       mv.winDrop = c.winDrop;
-      mv.explanation = explainMove(mv);
+      mv.revealed = false;
+      mv.fixed = false;
     });
 
     state.review.analyzed = true;
@@ -1522,19 +1638,12 @@
     const myMoves = state.review.moves.filter((m) => m.color === pColor);
 
     let best = 0, inacc = 0, mistake = 0, blunder = 0, totalScore = 0;
-    const badIndices = [];
 
     myMoves.forEach((m) => {
       if (m.cls === "best") best++;
       else if (m.cls === "inaccuracy") inacc++;
-      else if (m.cls === "mistake") {
-        mistake++;
-        badIndices.push(m.index);
-      } else if (m.cls === "blunder") {
-        blunder++;
-        badIndices.push(m.index);
-      }
-      // Fórmula de precisão inspirada no Lichess
+      else if (m.cls === "mistake") mistake++;
+      else if (m.cls === "blunder") blunder++;
       const moveAcc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * m.winDrop) - 3.1669));
       totalScore += moveAcc;
     });
@@ -1547,21 +1656,19 @@
     DOM.sumBlunder.textContent = blunder;
     DOM.reviewSummary.classList.remove("hidden");
 
-    state.review.guidedQueue = badIndices;
-    DOM.guidedCount.textContent = badIndices.length;
-    DOM.btnGuidedMistakes.classList.toggle("hidden", badIndices.length === 0);
+    refreshGuidedButton();
   };
 
-  // Animação "Ver Punição" (Refutação do Stockfish no tabuleiro)
+  // Animação "Ver Punição" em ritmo calmo (1.25s por lance!)
   const playRefutation = () => {
     if (state.review.index === 0 || !state.review.analyzed) return;
     stopRefutationAnimation();
     exitRetryMode(false);
 
     const mv = state.review.moves[state.review.index - 1];
-    const pv = (mv.evalAfter && mv.evalAfter.pv) ? mv.evalAfter.pv.slice(0, 5) : [];
+    const pv = mv.evalAfter && mv.evalAfter.pv ? mv.evalAfter.pv.slice(0, 5) : [];
     if (!pv.length) {
-      setCoachCard("info", "ℹ️", "Sem sequência de punição", "O motor não encontrou uma linha tática forçada além da avaliação posicional.");
+      setCoachCard("info", "ℹ️", "Sem sequência de punição", "O motor não encontrou um golpe tático imediato além da perda posicional.");
       return;
     }
 
@@ -1569,14 +1676,14 @@
     state.review.chess = new Chess(mv.fenAfter);
     let step = 0;
 
-    setCoachCard("blunder", "⚔️", "Assistindo à punição...", "Observe no tabuleiro como o adversário castiga esse lance!");
+    setCoachCard("blunder", "⚔️", "Assistindo à consequência...", "Observe com calma no tabuleiro como o adversário pune esse erro!");
 
     const runStep = () => {
       if (!state.review.showingRefutation || state.activeTab !== "review") return;
       if (step >= pv.length) {
         state.review.refutationTimer = setTimeout(() => {
           goToReviewIndex(state.review.index);
-        }, 1400);
+        }, 2300);
         return;
       }
 
@@ -1598,19 +1705,20 @@
       renderBoard();
 
       step++;
-      state.review.refutationTimer = setTimeout(runStep, 780);
+      state.review.refutationTimer = setTimeout(runStep, 1250);
     };
 
     runStep();
   };
 
-  // Modo "Corrigir Gafe" (Segunda chance interativa no tabuleiro!)
+  // Modo "Corrigir Gafe" (Sem spoiler, riscando erros conforme você acerta!)
   const startRetryForMove = (moveIdx, isGuided = false) => {
     stopRefutationAnimation();
     const mv = state.review.moves[moveIdx];
     if (!mv) return;
 
     state.review.retryMode = true;
+    state.review.inGuidedMode = isGuided;
     state.review.retryMoveIdx = moveIdx;
     state.review.retryChess = new Chess(mv.fenBefore);
     state.review.index = moveIdx + 1;
@@ -1625,14 +1733,15 @@
     DOM.coachActions.classList.add("hidden");
     DOM.retryBanner.classList.remove("hidden");
     DOM.retryBannerText.textContent = isGuided
-      ? `Erro ${state.review.guidedPos + 1} de ${state.review.guidedQueue.length}: ache um lance melhor!`
-      : "Tente jogar no tabuleiro um lance melhor!";
+      ? `Faltam ${state.review.guidedQueue.length} erro(s) para corrigir: ache um lance melhor!`
+      : "Encontre no tabuleiro uma jogada melhor!";
 
+    const whyBad = explainMove(mv, { revealBest: false, isReview: false });
     setCoachCard(
       mv.cls,
       "🎯",
-      `Sua chance! Você jogou ${mv.san} (${mv.label})`,
-      "Arraste ou toque nas peças no tabuleiro para encontrar um lance melhor do que o que você jogou na partida."
+      `Sua vez! Você jogou ${mv.san} (${mv.label})`,
+      `${whyBad} Arraste ou toque nas peças para tentar encontrar uma jogada melhor!`
     );
     renderBoard();
   };
@@ -1640,6 +1749,7 @@
   const exitRetryMode = (restoreBoard = true) => {
     if (!state.review.retryMode) return;
     state.review.retryMode = false;
+    state.review.inGuidedMode = false;
     state.review.retryChess = null;
     DOM.retryBanner.classList.add("hidden");
     if (restoreBoard) goToReviewIndex(state.review.index);
@@ -1660,7 +1770,7 @@
     let accepted = playedUci === mv.bestMove;
 
     if (!accepted) {
-      DOM.retryBannerText.textContent = "Avaliando sua tentativa...";
+      DOM.retryBannerText.textContent = "Avaliando sua jogada...";
       const res = await Engine.analyze(state.review.retryChess.fen(), { depth: 9, skill: 20 });
       const check = classifyMove(mv.evalBefore, res, mv.color, playedUci, mv.bestMove);
       accepted = check.cls === "best" || check.cls === "good";
@@ -1668,37 +1778,42 @@
 
     if (accepted) {
       Sound.success();
+      mv.fixed = true;
+      mv.revealed = true;
       state.squareBadge = { sq: to, cls: "best", text: "⭐" };
+      renderMoveList();
+      refreshGuidedButton();
       renderBoard();
 
       const msg =
         playedUci === mv.bestMove
-          ? `🎉 Espetacular! ${moveObj.san} era exatamente o melhor lance do Stockfish!`
-          : `✅ Muito bem! ${moveObj.san} também mantém sua posição segura (o motor sugeriu ${bestSan}).`;
+          ? `🎉 Excelente! ${moveObj.san} era exatamente o melhor lance da posição!`
+          : `✅ Muito bem! ${moveObj.san} resolve o problema e mantém sua posição firme (o Stockfish também gostava de ${bestSan}).`;
 
       setCoachCard("best", "🎉", "Erro corrigido!", msg);
 
-      // Se estamos no modo guiado e há mais erros, avança automaticamente
-      if (state.review.guidedQueue.length && state.review.guidedQueue[state.review.guidedPos] === mv.index) {
-        state.review.guidedPos++;
-        if (state.review.guidedPos < state.review.guidedQueue.length) {
-          DOM.retryBannerText.textContent = "Indo para o próximo erro...";
+      if (state.review.inGuidedMode) {
+        if (state.review.guidedQueue.length > 0) {
+          DOM.retryBannerText.textContent = `Acertou! Indo para o próximo erro (${state.review.guidedQueue.length} restante(s))...`;
           setTimeout(() => {
-            if (state.review.retryMode) {
-              startRetryForMove(state.review.guidedQueue[state.review.guidedPos], true);
+            if (state.review.retryMode && state.review.guidedQueue.length > 0) {
+              startRetryForMove(state.review.guidedQueue[0], true);
             }
-          }, 1500);
+          }, 1800);
         } else {
-          DOM.retryBannerText.textContent = "🏆 Você corrigiu todas as suas gafes!";
+          DOM.retryBannerText.textContent = "🏆 Parabéns! Todas as gafes foram corrigidas!";
+          setTimeout(() => {
+            if (state.review.retryMode) exitRetryMode(true);
+          }, 2200);
         }
       } else {
-        DOM.retryBannerText.textContent = "Acertou! Clique em Sair para voltar à análise.";
+        DOM.retryBannerText.textContent = "Acertou! Clique em Sair para continuar revisando.";
       }
     } else {
       Sound.error();
       state.squareBadge = { sq: to, cls: "blunder", text: "✕" };
       renderBoard();
-      DOM.retryBannerText.textContent = `❌ ${moveObj.san} ainda perde vantagem. Tente outro lance!`;
+      DOM.retryBannerText.textContent = `❌ ${moveObj.san} ainda deixa você em desvantagem. Tente outro lance!`;
 
       setTimeout(() => {
         if (!state.review.retryMode || !state.review.retryChess) return;
@@ -1706,7 +1821,7 @@
         state.lastMove = null;
         state.squareBadge = null;
         renderBoard();
-      }, 650);
+      }, 850);
     }
   };
 
@@ -1742,20 +1857,48 @@
   };
 
   /* -----------------------------------------------------------------------
-     10. ABA 3: JOGAR CONTRA O BOT (COM EVAL E ANALISADOR AO VIVO!)
+     10. ABA 3: JOGAR CONTRA O BOT (RITMO CALMO + AVALIADOR SEPARADO DO SPOILER)
      ----------------------------------------------------------------------- */
-  const setBotCoach = (cls, badge, title, text) => {
+  const setBotCoach = (cls, badge, title, text, showRetryBtn = false) => {
     DOM.botLiveCard.className = `card coach-card ${cls || ""}`;
     DOM.botCoachBadge.textContent = badge;
     DOM.botCoachTitle.textContent = title;
     DOM.botCoachText.textContent = text;
+    DOM.botLiveActions.classList.toggle("hidden", !showRetryBtn);
+  };
+
+  // Re-renderiza o card/seta do último lance do jogador caso o usuário ligue/desligue o toggle de melhor lance
+  const refreshBotLastMoveFeedback = () => {
+    const info = state.bot.lastPlayerMoveInfo;
+    if (!info || !DOM.optBotLiveCoach.checked) return;
+
+    const showBest = DOM.optBotShowBest.checked;
+    const isErr = info.cls === "inaccuracy" || info.cls === "mistake" || info.cls === "blunder";
+    const explanation = explainMove(info.item, { revealBest: showBest, isReview: false });
+
+    state.arrows =
+      showBest && isErr && info.item.bestMove
+        ? [{ from: info.item.bestMove.slice(0, 2), to: info.item.bestMove.slice(2, 4), color: "green" }]
+        : [];
+
+    setBotCoach(
+      info.cls,
+      info.symbol,
+      `${info.label} — ${info.item.san}`,
+      explanation,
+      info.cls === "mistake" || info.cls === "blunder"
+    );
+    renderBoard();
   };
 
   const startNewBotGame = async () => {
+    state.bot.moveToken++;
+    const myToken = state.bot.moveToken;
     Engine.stopNow();
     state.bot.chess = new Chess();
     state.bot.thinking = false;
     state.bot.gameOver = false;
+    state.bot.lastPlayerMoveInfo = null;
 
     const colorSel = DOM.botPlayerColor.value;
     state.bot.playerColor = colorSel === "r" ? (Math.random() < 0.5 ? "w" : "b") : colorSel;
@@ -1778,10 +1921,12 @@
     renderBoard();
 
     if (state.bot.playerColor === "b") {
-      await makeBotMove();
+      await makeBotMove(myToken);
     } else if (DOM.optBotLiveCoach.checked || DOM.optBotEval.checked) {
-      // Pré-calcula a melhor jogada da posição inicial para avaliar o lance do jogador
-      state.bot.lastEvalBeforePlayer = await Engine.analyze(state.bot.chess.fen(), { depth: 8, skill: 20 });
+      const pre = await Engine.analyze(state.bot.chess.fen(), { depth: 8, skill: 20 });
+      if (myToken === state.bot.moveToken) {
+        state.bot.lastEvalBeforePlayer = pre;
+      }
     }
   };
 
@@ -1805,7 +1950,7 @@
       title = "🤝 Empate!";
     }
 
-    setBotCoach(c.in_checkmate() && c.turn() !== state.bot.playerColor ? "best" : "info", "🏁", title, text);
+    setBotCoach(c.in_checkmate() && c.turn() !== state.bot.playerColor ? "best" : "info", "🏁", title, text, false);
     return true;
   };
 
@@ -1815,11 +1960,17 @@
     const moveObj = c.move({ from, to, promotion });
     if (!moveObj) return;
 
+    state.bot.moveToken++;
+    const myToken = state.bot.moveToken;
+
     const playedUci = `${from}${to}${promotion || ""}`;
+    // Só limpamos o selo anterior quando o JOGADOR faz um novo lance!
     state.lastMove = { from, to };
     state.arrows = [];
     state.hintSq = null;
     state.squareBadge = null;
+    state.bot.lastPlayerMoveInfo = null;
+    DOM.botLiveActions.classList.add("hidden");
 
     if (c.in_check()) Sound.check();
     else if (moveObj.captured) Sound.capture();
@@ -1827,9 +1978,9 @@
 
     renderBoard();
 
-    // Avaliação ao vivo do lance do jogador (se ligado!)
     const wantsEval = DOM.optBotEval.checked;
     const wantsCoach = DOM.optBotLiveCoach.checked;
+    const wantsBest = DOM.optBotShowBest.checked;
 
     if (wantsCoach || wantsEval) {
       state.bot.thinking = true;
@@ -1843,13 +1994,15 @@
         evalAfter = await Engine.analyze(fenAfter, { depth: 9, skill: 20 });
       }
 
+      if (myToken !== state.bot.moveToken) return;
+
       state.bot.currentEval = evalAfter;
       if (wantsEval) updateEvalBar(evalAfter.cp, evalAfter.mate, true);
 
       if (wantsCoach) {
         const prevEval = state.bot.lastEvalBeforePlayer || { cp: 0, mate: null, bestMove: null, pv: [] };
         const info = classifyMove(prevEval, evalAfter, state.bot.playerColor, playedUci, prevEval.bestMove);
-        const explanation = explainMove({
+        const item = {
           cls: info.cls,
           fenBefore,
           fenAfter,
@@ -1858,26 +2011,39 @@
           evalAfter,
           color: state.bot.playerColor,
           san: moveObj.san
-        });
+        };
 
+        state.bot.lastPlayerMoveInfo = { ...info, to, item };
+
+        // Mantém o selo fixo na casa onde você jogou!
         state.squareBadge = { sq: to, cls: info.cls, text: info.badge };
+
+        const isErr = info.cls === "inaccuracy" || info.cls === "mistake" || info.cls === "blunder";
         if (info.cls === "blunder" || info.cls === "mistake") {
           Sound.error();
-          if (prevEval.bestMove) {
-            state.arrows = [{ from: prevEval.bestMove.slice(0, 2), to: prevEval.bestMove.slice(2, 4), color: "green" }];
-          }
         }
-        setBotCoach(info.cls, info.symbol, `${info.label} — ${moveObj.san}`, explanation);
+        if (wantsBest && isErr && prevEval.bestMove) {
+          state.arrows = [{ from: prevEval.bestMove.slice(0, 2), to: prevEval.bestMove.slice(2, 4), color: "green" }];
+        }
+
+        const explanation = explainMove(item, { revealBest: wantsBest, isReview: false });
+        setBotCoach(
+          info.cls,
+          info.symbol,
+          `${info.label} — ${moveObj.san}`,
+          explanation,
+          info.cls === "mistake" || info.cls === "blunder"
+        );
         renderBoard();
       }
       state.bot.thinking = false;
     }
 
     if (checkBotGameOver()) return;
-    await makeBotMove();
+    await makeBotMove(myToken);
   };
 
-  const makeBotMove = async () => {
+  const makeBotMove = async (myToken) => {
     const c = state.bot.chess;
     if (c.game_over()) return;
 
@@ -1885,9 +2051,11 @@
     const depthBySkill = { 1: 2, 4: 4, 8: 7, 13: 10, 18: 13 };
     const botDepth = depthBySkill[state.bot.skill] || 5;
 
-    // Pequena pausa natural para o jogador ver o próprio lance
-    await new Promise((r) => setTimeout(r, 320));
-    if (state.activeTab !== "bot" || state.bot.gameOver) {
+    // Pausa calma (~1.25s) para dar tempo de você ver a avaliação do seu lance antes de o bot responder!
+    const pauseMs = DOM.optBotLiveCoach.checked ? 1250 : 750;
+    await new Promise((r) => setTimeout(r, pauseMs));
+
+    if (myToken !== state.bot.moveToken || state.activeTab !== "bot" || state.bot.gameOver) {
       state.bot.thinking = false;
       return;
     }
@@ -1895,10 +2063,13 @@
     let uci = null;
     if (Engine.isReady()) {
       const res = await Engine.analyze(c.fen(), { depth: botDepth, skill: state.bot.skill });
+      if (myToken !== state.bot.moveToken) {
+        state.bot.thinking = false;
+        return;
+      }
       uci = res.bestMove;
     }
 
-    // Fallback se motor ainda estiver carregando: lance aleatório legal
     let moveObj = null;
     if (uci && uci.length >= 4) {
       moveObj = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || "q" });
@@ -1910,8 +2081,8 @@
 
     if (moveObj) {
       state.lastMove = { from: moveObj.from, to: moveObj.to };
-      state.arrows = [];
-      state.squareBadge = null;
+      // IMPORTANTE: NÃO apagamos state.squareBadge nem o card do treinador aqui!
+      // Assim o selo do SEU último lance continua visível até você jogar de novo!
       if (c.in_check()) Sound.check();
       else if (moveObj.captured) Sound.capture();
       else Sound.move();
@@ -1920,14 +2091,50 @@
     renderBoard();
 
     if (!checkBotGameOver() && (DOM.optBotEval.checked || DOM.optBotLiveCoach.checked)) {
-      // Pré-analisa a posição agora que é a vez do jogador!
       const preEval = await Engine.analyze(c.fen(), { depth: 9, skill: 20 });
-      state.bot.lastEvalBeforePlayer = preEval;
-      state.bot.currentEval = preEval;
-      if (DOM.optBotEval.checked) updateEvalBar(preEval.cp, preEval.mate, true);
+      if (myToken === state.bot.moveToken) {
+        state.bot.lastEvalBeforePlayer = preEval;
+        state.bot.currentEval = preEval;
+        if (DOM.optBotEval.checked) updateEvalBar(preEval.cp, preEval.mate, true);
+      }
     }
 
+    if (myToken === state.bot.moveToken) {
+      state.bot.thinking = false;
+    }
+  };
+
+  const undoBotTurn = async () => {
+    state.bot.moveToken++;
+    const myToken = state.bot.moveToken;
+    Engine.stopNow();
     state.bot.thinking = false;
+    state.bot.gameOver = false;
+
+    const c = state.bot.chess;
+    if (c.history().length === 0) return;
+
+    c.undo();
+    if (c.turn() !== state.bot.playerColor && c.history().length > 0) {
+      c.undo();
+    }
+
+    clearSelection();
+    state.lastMove = null;
+    state.arrows = [];
+    state.squareBadge = null;
+    state.bot.lastPlayerMoveInfo = null;
+    setBotCoach("info", "↩️", "Lance desfeito", "Sua vez! Tente uma continuação diferente.", false);
+    renderBoard();
+
+    if (DOM.optBotEval.checked || DOM.optBotLiveCoach.checked) {
+      const pre = await Engine.analyze(c.fen(), { depth: 8, skill: 20 });
+      if (myToken === state.bot.moveToken) {
+        state.bot.lastEvalBeforePlayer = pre;
+        state.bot.currentEval = pre;
+        if (DOM.optBotEval.checked) updateEvalBar(pre.cp, pre.mate, true);
+      }
+    }
   };
 
   /* -----------------------------------------------------------------------
@@ -1975,6 +2182,10 @@
       const diffText = DOM.botDifficulty.options[DOM.botDifficulty.selectedIndex].text;
       updatePlayerBars(`Bot • ${diffText}`, `Você (${state.bot.playerColor === "w" ? "Brancas" : "Pretas"})`);
       updateEvalBar(state.bot.currentEval.cp, state.bot.currentEval.mate, DOM.optBotEval.checked);
+      if (state.bot.lastPlayerMoveInfo && DOM.optBotLiveCoach.checked) {
+        const info = state.bot.lastPlayerMoveInfo;
+        state.squareBadge = { sq: info.to, cls: info.cls, text: info.badge };
+      }
     }
 
     renderBoard();
@@ -1984,12 +2195,10 @@
      12. Eventos da Interface & Inicialização
      ----------------------------------------------------------------------- */
   const bindEvents = () => {
-    // Navegação entre abas
     DOM.navBtns.forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // Ações rápidas do tabuleiro
     DOM.btnFlip.addEventListener("click", () => {
       state.flipped = !state.flipped;
       if (state.activeTab === "review" && state.review.fens.length) {
@@ -1999,9 +2208,10 @@
         );
       }
       if (!DOM.evalWrap.classList.contains("hidden")) {
-        const ev = state.activeTab === "bot"
-          ? state.bot.currentEval
-          : (state.review.index > 0 && state.review.moves[state.review.index - 1].evalAfter) || { cp: 0, mate: null };
+        const ev =
+          state.activeTab === "bot"
+            ? state.bot.currentEval
+            : (state.review.index > 0 && state.review.moves[state.review.index - 1].evalAfter) || { cp: 0, mate: null };
         updateEvalBar(ev.cp, ev.mate, true);
       }
       renderBoard();
@@ -2012,7 +2222,6 @@
       DOM.btnSound.textContent = on ? "🔊" : "🔇";
     });
 
-    // Atalhos de teclado na aba Revisar (setas esquerda/direita)
     window.addEventListener("keydown", (e) => {
       if (state.activeTab !== "review" || state.review.retryMode) return;
       if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
@@ -2048,19 +2257,30 @@
     DOM.reviewPerspective.addEventListener("change", () => {
       state.review.perspective = DOM.reviewPerspective.value;
       state.flipped = state.review.perspective === "b";
+      renderMoveList();
       updateReviewSummary();
+      goToReviewIndex(state.review.index);
+    });
+    DOM.optReviewOpponent.addEventListener("change", () => {
+      renderMoveList();
       goToReviewIndex(state.review.index);
     });
     DOM.btnStartAnalysis.addEventListener("click", runFullGameAnalysis);
     DOM.btnShowRefutation.addEventListener("click", playRefutation);
     DOM.btnSaveMistake.addEventListener("click", saveCurrentMistakeToNotebook);
+    DOM.btnRevealBest.addEventListener("click", () => {
+      if (state.review.index === 0) return;
+      const mv = state.review.moves[state.review.index - 1];
+      if (!mv) return;
+      mv.revealed = true;
+      goToReviewIndex(state.review.index);
+    });
     DOM.btnRetryBlunder.addEventListener("click", () => {
       if (state.review.index > 0) startRetryForMove(state.review.index - 1, false);
     });
     DOM.btnExitRetry.addEventListener("click", () => exitRetryMode(true));
     DOM.btnGuidedMistakes.addEventListener("click", () => {
       if (!state.review.guidedQueue.length) return;
-      state.review.guidedPos = 0;
       startRetryForMove(state.review.guidedQueue[0], true);
     });
 
@@ -2076,31 +2296,21 @@
         updateEvalBar(state.bot.currentEval.cp, state.bot.currentEval.mate, DOM.optBotEval.checked);
       }
     });
-    DOM.optBotHints.addEventListener("change", renderBoard);
-
-    DOM.btnBotUndo.addEventListener("click", async () => {
-      if (state.bot.thinking) return;
-      state.bot.gameOver = false;
-      const c = state.bot.chess;
-      if (c.history().length === 0) return;
-      c.undo();
-      if (c.turn() !== state.bot.playerColor && c.history().length > 0) {
-        c.undo();
-      }
-      clearSelection();
-      state.lastMove = null;
-      state.arrows = [];
-      state.squareBadge = null;
-      setBotCoach("info", "↩️", "Lance desfeito", "Tente uma continuação diferente!");
-      renderBoard();
-
-      if (DOM.optBotEval.checked || DOM.optBotLiveCoach.checked) {
-        const pre = await Engine.analyze(c.fen(), { depth: 8, skill: 20 });
-        state.bot.lastEvalBeforePlayer = pre;
-        state.bot.currentEval = pre;
-        if (DOM.optBotEval.checked) updateEvalBar(pre.cp, pre.mate, true);
+    DOM.optBotShowBest.addEventListener("change", refreshBotLastMoveFeedback);
+    DOM.optBotLiveCoach.addEventListener("change", () => {
+      if (!DOM.optBotLiveCoach.checked) {
+        state.squareBadge = null;
+        state.arrows = [];
+        setBotCoach("info", "🤖", "Avaliador ao vivo pausado", "Você está jogando sem avisos em tempo real. Pode revisar a partida toda no final!");
+        renderBoard();
+      } else {
+        refreshBotLastMoveFeedback();
       }
     });
+    DOM.optBotHints.addEventListener("change", renderBoard);
+
+    DOM.btnBotUndo.addEventListener("click", undoBotTurn);
+    DOM.btnBotRetryLast.addEventListener("click", undoBotTurn);
 
     DOM.btnBotHint.addEventListener("click", async () => {
       if (state.bot.thinking || state.bot.gameOver || !Engine.isReady()) return;
@@ -2119,6 +2329,7 @@
 
     DOM.btnBotResign.addEventListener("click", () => {
       if (state.bot.gameOver) return;
+      state.bot.moveToken++;
       state.bot.gameOver = true;
       Sound.error();
       setBotCoach("blunder", "🏳️", "Você desistiu", "Clique em 'Revisar Partida' para analisar seus erros ou inicie uma nova!");
