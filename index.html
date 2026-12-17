@@ -7,9 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ChessCoach • Treinador de Xadrez</title>
-  <link rel="manifest" href="./manifest.json?v=3" />
+  <link rel="manifest" href="./manifest.json?v=4" />
   <link rel="icon" type="image/svg+xml" href="https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/wN.svg" />
-  <link rel="stylesheet" href="./style.css?v=3" />
+  <link rel="stylesheet" href="./style.css?v=4" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 </head>
 <body>
@@ -17,7 +17,7 @@
   <header class="topbar">
     <div class="brand">
       <img src="https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/wN.svg" alt="Cavalo" class="brand-icon" />
-      <span>ChessCoach <small style="font-size:0.68rem;opacity:0.6;font-weight:600">v2.1</small></span>
+      <span>ChessCoach <small style="font-size:0.68rem;opacity:0.6;font-weight:600">v2.2</small></span>
     </div>
 
     <nav class="nav-tabs" id="nav-tabs" aria-label="Abas principais">
@@ -97,7 +97,7 @@
           </div>
         </div>
 
-        <!-- Categorias -->
+        <!-- Categorias Principais -->
         <div class="category-chips" id="puzzle-categories">
           <button class="chip active" data-cat="tactics">Táticas</button>
           <button class="chip" data-cat="mate1">Mate em 1</button>
@@ -108,6 +108,19 @@
           <button class="chip" data-cat="mixed">🎲 Misto</button>
           <button class="chip chip-mistakes" data-cat="mistakes">Meus Erros (<span id="mistakes-count">0</span>)</button>
         </div>
+
+        <!-- Caixinhas Automáticas de Meus Erros -->
+        <div class="category-chips hidden" id="mistakes-subcats">
+          <button class="chip active" data-subcat="all">Todos (<span id="sub-count-all">0</span>)</button>
+          <button class="chip" data-subcat="abertura">📖 Abertura (<span id="sub-count-abertura">0</span>)</button>
+          <button class="chip" data-subcat="mate">💀 Mate Perdido (<span id="sub-count-mate">0</span>)</button>
+          <button class="chip" data-subcat="tatica">⚔️ Peça/Tática (<span id="sub-count-tatica">0</span>)</button>
+          <button class="chip" data-subcat="final">👑 Finais (<span id="sub-count-final">0</span>)</button>
+          <button class="chip" data-subcat="meio_jogo">🧠 Meio-Jogo (<span id="sub-count-meio_jogo">0</span>)</button>
+        </div>
+
+        <!-- Diagnóstico Automático do Treinador -->
+        <div class="feedback-box info hidden" id="mistakes-diagnosis"></div>
 
         <!-- Cartão de Status do Exercício -->
         <div class="card puzzle-card" id="puzzle-card">
@@ -127,6 +140,10 @@
           <button class="btn btn-secondary" id="btn-puzzle-retry">🔄 Repetir</button>
           <button class="btn btn-primary" id="btn-puzzle-next">➡️ Próximo</button>
         </div>
+
+        <button class="btn btn-small btn-secondary full-width hidden" id="btn-delete-mistake">
+          🗑️ Já dominei este erro (remover da lista)
+        </button>
 
         <p class="helper-note" id="puzzle-progress-note">Progresso salvo automaticamente neste aparelho.</p>
       </div>
@@ -216,9 +233,12 @@
             </div>
           </div>
 
-          <!-- Botão Modo Revisão Guiada de Erros -->
+          <!-- Botões de Treino Rápido com os Erros da Partida -->
           <button class="btn btn-accent full-width hidden" id="btn-guided-mistakes">
             🎯 Modo Corrigir Minhas Gafes
+          </button>
+          <button class="btn btn-secondary full-width hidden" id="btn-save-all-mistakes">
+            📌 Salvar Todos os Meus Erros na Academia
           </button>
 
           <!-- Controles de Navegação dos Lances -->
@@ -328,8 +348,8 @@
     </div>
   </div>
 
-  <!-- Scripts com ?v=3 para forçar limpeza do cache -->
-  <script src="./puzzles.js?v=3"></script>
-  <script src="./app.js?v=3"></script>
+  <!-- Scripts com ?v=4 para limpar o cache -->
+  <script src="./puzzles.js?v=4"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>
