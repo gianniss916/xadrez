@@ -10,7 +10,6 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/wN.svg" />
   <link rel="stylesheet" href="./style.css" />
-  <!-- Biblioteca oficial de regras do xadrez -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 </head>
 <body>
@@ -64,9 +63,7 @@
 
         <div class="board-wrap" id="board-wrap">
           <div class="board" id="board"></div>
-          <!-- Setas de melhor lance / punição / dica -->
           <svg class="board-arrows" id="board-arrows" viewBox="0 0 800 800" preserveAspectRatio="none"></svg>
-          <!-- Peça flutuante ao arrastar -->
           <img id="drag-ghost" class="drag-ghost hidden" alt="" draggable="false" />
         </div>
       </div>
@@ -76,6 +73,7 @@
         <div class="player-info">
           <span class="player-avatar" id="bottom-avatar">♙</span>
           <span class="player-name" id="bottom-name">Você</span>
+          <span class="player-extra" id="bottom-extra"></span>
         </div>
         <div class="board-quick-actions">
           <button class="icon-btn" id="btn-flip" title="Virar tabuleiro">⇅</button>
@@ -107,6 +105,7 @@
           <button class="chip" data-cat="mate3">Mate em 3</button>
           <button class="chip" data-cat="mate4">Mate em 4</button>
           <button class="chip" data-cat="mate5">Mate em 5</button>
+          <button class="chip" data-cat="mixed">🎲 Misto</button>
           <button class="chip chip-mistakes" data-cat="mistakes">Meus Erros (<span id="mistakes-count">0</span>)</button>
         </div>
 
@@ -174,6 +173,12 @@
               <button class="btn btn-primary" id="btn-start-analysis">⚡ Analisar Partida</button>
             </div>
 
+            <label class="toggle-item">
+              <span>👁️ Mostrar também erros do adversário</span>
+              <input type="checkbox" id="opt-review-opponent" />
+              <span class="toggle-switch"></span>
+            </label>
+
             <div class="progress-wrap hidden" id="review-progress-wrap">
               <div class="progress-bar"><div class="progress-fill" id="review-progress-fill"></div></div>
               <span class="progress-text" id="review-progress-text">Analisando lance 0/0...</span>
@@ -199,6 +204,7 @@
 
             <div class="coach-actions hidden" id="coach-actions">
               <button class="btn btn-small btn-accent" id="btn-retry-blunder">🎯 Tentar Corrigir</button>
+              <button class="btn btn-small btn-secondary" id="btn-reveal-best">👁️ Ver Melhor Lance</button>
               <button class="btn btn-small btn-secondary" id="btn-show-refutation">⚔️ Ver Punição</button>
               <button class="btn btn-small btn-secondary" id="btn-save-mistake">📌 Salvar Erro</button>
             </div>
@@ -261,7 +267,7 @@
             </label>
           </div>
 
-          <!-- Opções de Assistência Ao Vivo (estilo Chess.com) -->
+          <!-- Opções de Assistência Ao Vivo (separadas!) -->
           <div class="toggles-list">
             <label class="toggle-item">
               <span>📊 Barra de Avaliação (Eval) ao vivo</span>
@@ -269,8 +275,13 @@
               <span class="toggle-switch"></span>
             </label>
             <label class="toggle-item">
-              <span>🧠 Analisador de lance em tempo real</span>
+              <span>🧠 Avaliar meus lances ao vivo</span>
               <input type="checkbox" id="opt-bot-live-coach" checked />
+              <span class="toggle-switch"></span>
+            </label>
+            <label class="toggle-item">
+              <span>🎯 Mostrar qual era o melhor lance</span>
+              <input type="checkbox" id="opt-bot-show-best" />
               <span class="toggle-switch"></span>
             </label>
             <label class="toggle-item">
@@ -292,6 +303,9 @@
             <strong id="bot-coach-title">Pronto para jogar</strong>
           </div>
           <p class="coach-text" id="bot-coach-text">Escolha o nível e clique em "Nova Partida", ou já faça seu primeiro lance no tabuleiro!</p>
+          <div class="coach-actions hidden" id="bot-live-actions">
+            <button class="btn btn-small btn-accent" id="btn-bot-retry-last">↩️ Tentar outro lance</button>
+          </div>
         </div>
 
         <!-- Ações durante o jogo -->
