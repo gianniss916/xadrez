@@ -1,5 +1,5 @@
 /* =========================================================================
-   ChessCoach v2.1 — Sem Spoiler, Ritmo Calmo (1.8s), Foco no Jogador
+   ChessCoach v2.2 — Caixinhas de Erros, Diagnóstico, Salvar Todos + Repetição
    ========================================================================= */
 
 (() => {
@@ -23,6 +23,29 @@
   const CAPTURED_GLYPHS = {
     w: { q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
     b: { q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
+  };
+
+  const BUCKET_TIPS = {
+    abertura: {
+      name: "Abertura",
+      tip: "nos 10 primeiros lances, foque em desenvolver Cavalos e Bispos, fazer o roque cedo e conferir se nenhuma peça ficou sem defesa!"
+    },
+    mate: {
+      name: "Mates Perdidos",
+      tip: "sempre cheque primeiro todos os xeques disponíveis na posição — você já está criando ótimos ataques, falta só o golpe final!"
+    },
+    tatica: {
+      name: "Peças Soltas / Táticas",
+      tip: "antes de soltar cada peça, faça o teste de 2 segundos: 'o adversário pode capturar alguma peça minha de graça ou dar um garfo?'"
+    },
+    final: {
+      name: "Finais de Jogo",
+      tip: "quando sobram poucas peças, ative seu Rei para o centro do tabuleiro e cuide bem dos peões passados!"
+    },
+    meio_jogo: {
+      name: "Meio-Jogo",
+      tip: "procure ativar sua peça mais parada e observe o plano do adversário antes de lançar um ataque!"
+    }
   };
 
   const SAMPLE_PGN = `[Event "Partida de Exemplo"]
@@ -156,6 +179,17 @@
     puzzleStreak: $("puzzle-streak"),
     mistakesCount: $("mistakes-count"),
     puzzleCatBtns: document.querySelectorAll("#puzzle-categories .chip"),
+    mistakesSubcatsWrap: $("mistakes-subcats"),
+    mistakesSubcatBtns: document.querySelectorAll("#mistakes-subcats .chip"),
+    subCounts: {
+      all: $("sub-count-all"),
+      abertura: $("sub-count-abertura"),
+      mate: $("sub-count-mate"),
+      tatica: $("sub-count-tatica"),
+      final: $("sub-count-final"),
+      meio_jogo: $("sub-count-meio_jogo")
+    },
+    mistakesDiagnosis: $("mistakes-diagnosis"),
     puzzleThemeBadge: $("puzzle-theme-badge"),
     puzzleDiffLabel: $("puzzle-diff-label"),
     puzzleTitle: $("puzzle-title"),
@@ -166,6 +200,7 @@
     btnPuzzleSolution: $("btn-puzzle-solution"),
     btnPuzzleRetry: $("btn-puzzle-retry"),
     btnPuzzleNext: $("btn-puzzle-next"),
+    btnDeleteMistake: $("btn-delete-mistake"),
 
     // Review
     btnToggleImport: $("btn-toggle-import"),
@@ -202,6 +237,7 @@
     retryBannerText: $("retry-banner-text"),
     btnExitRetry: $("btn-exit-retry"),
     btnGuidedMistakes: $("btn-guided-mistakes"),
+    btnSaveAllMistakes: $("btn-save-all-mistakes"),
     btnMoveStart: $("btn-move-start"),
     btnMovePrev: $("btn-move-prev"),
     btnMoveNext: $("btn-move-next"),
@@ -359,7 +395,7 @@
   })();
 
   /* -----------------------------------------------------------------------
-     5. Funções Auxiliares de Avaliação, Material e Explicação em Português
+     5. Funções Auxiliares de Avaliação, Material, Explicação e Categorias
      ----------------------------------------------------------------------- */
   const cpToWinPct = (cp) => {
     const clamped = Math.max(-1500, Math.min(1500, cp));
@@ -458,7 +494,127 @@
     return total;
   };
 
-  // Peças capturadas e vantagem de material (+3, etc.)
+  // Detecta se o erro envolveu peça pendurada ou captura tática perdida
+  const detectHangingOrTactic = (mv) => {
+    const pv = (mv.evalAfter && mv.evalAfter.pv) || [];
+    if (pv.length > 0) {
+      const sim = new Chess(mv.fenAfter);
+      const oppColor = mv.color === "w" ? "b" : "w";
+      const diffStart = calcMaterial(sim, mv.color) - calcMaterial(sim, oppColor);
+      for (let i = 0; i < Math.min(4, pv.length); i++) {
+        const u = pv[i];
+        if (!sim.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || "q" })) break;
+      }
+      const diffEnd = calcMaterial(sim, mv.color) - calcMaterial(sim, oppColor);
+      if (diffStart - diffEnd >= 2) return true;
+    }
+
+    if (mv.bestMove && mv.bestMove.length >= 4) {
+      const tmp = new Chess(mv.fenBefore);
+      const bestObj = tmp.move({
+        from: mv.bestMove.slice(0, 2),
+        to: mv.bestMove.slice(2, 4),
+        promotion: mv.bestMove[4] || "q"
+      });
+      if (bestObj && bestObj.captured) return true;
+    }
+    return false;
+  };
+
+  // Cria o registro de erro já classificado automaticamente na caixinha certa!
+  const buildMistakeRecord = (mv) => {
+    const id = `err_${mv.fenBefore.split(" ")[0]}_${mv.bestMove}`;
+    const moveNum = Math.floor(mv.index / 2) + 1;
+    const sign = mv.color === "w" ? 1 : -1;
+    const who = mv.color === "w" ? "Brancas" : "Pretas";
+
+    const hasMissedMate =
+      mv.evalBefore && mv.evalBefore.mate !== null && mv.evalBefore.mate * sign > 0;
+    const mateIn = hasMissedMate ? Math.abs(mv.evalBefore.mate) : null;
+
+    const boardBefore = new Chess(mv.fenBefore);
+    const totalMat = calcMaterial(boardBefore, "w") + calcMaterial(boardBefore, "b");
+    const isTactic = detectHangingOrTactic(mv);
+
+    let bucket = "meio_jogo";
+    let theme = "🧠 Meio-Jogo";
+    let seq = [mv.bestMove];
+
+    if (hasMissedMate) {
+      bucket = "mate";
+      theme = mateIn <= 5 ? `💀 Mate em ${mateIn} perdido` : "💀 Mate perdido";
+
+      // Tenta salvar a sequência completa do mate perdido (até Mate em 5)
+      if (mv.evalBefore.pv && mv.evalBefore.pv.length >= 1 && mateIn <= 5) {
+        const wantedLen = Math.min(mv.evalBefore.pv.length, mateIn * 2 - 1);
+        const verify = new Chess(mv.fenBefore);
+        const validSeq = [];
+        for (let i = 0; i < wantedLen; i++) {
+          const u = mv.evalBefore.pv[i];
+          if (!u || u.length < 4) break;
+          const ok = verify.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || "q" });
+          if (!ok) break;
+          validSeq.push(u);
+          if (verify.in_checkmate()) break;
+        }
+        if (validSeq.length >= 1 && validSeq.length % 2 === 1) {
+          seq = validSeq;
+        }
+      }
+    } else if (moveNum <= 10) {
+      bucket = "abertura";
+      theme = isTactic
+        ? `📖 Abertura • Peça/Tática (L.${moveNum})`
+        : `📖 Abertura (Lance ${moveNum})`;
+    } else if (totalMat <= 26) {
+      bucket = "final";
+      theme = "👑 Final de Jogo";
+    } else if (isTactic) {
+      bucket = "tatica";
+      theme = "⚔️ Peça Solta / Tática";
+    }
+
+    const whyShort = explainMove(mv, { revealBest: false, isReview: false });
+    return {
+      id,
+      category: "mistakes",
+      bucket,
+      rating: 0,
+      hits: 0,
+      isMateMissed: Boolean(hasMissedMate),
+      theme,
+      title: `Corrija sua jogada (${mv.san})`,
+      desc: `${who} jogam (Lance ${moveNum}). ${whyShort}`,
+      fen: mv.fenBefore,
+      moves: seq
+    };
+  };
+
+  // Migra erros antigos já salvos no aparelho para terem bucket e hits
+  const migrateStoredMistakes = () => {
+    let changed = false;
+    store.mistakes.forEach((m) => {
+      if (!m.bucket) {
+        try {
+          const c = new Chess(m.fen);
+          const totalMat = calcMaterial(c, "w") + calcMaterial(c, "b");
+          const moveCount = parseInt((m.fen || "").split(" ")[5] || "15", 10);
+          if (moveCount <= 10) m.bucket = "abertura";
+          else if (totalMat <= 26) m.bucket = "final";
+          else m.bucket = "meio_jogo";
+        } catch {
+          m.bucket = "meio_jogo";
+        }
+        changed = true;
+      }
+      if (typeof m.hits !== "number") {
+        m.hits = 0;
+        changed = true;
+      }
+    });
+    if (changed) saveStore();
+  };
+
   const updateMaterialDisplay = () => {
     if (state.activeTab === "puzzles") {
       DOM.topExtra.textContent = "";
@@ -519,18 +675,15 @@
           ? " Busque uma jogada melhor clicando em '🎯 Tentar Corrigir'!"
           : "";
 
-    // 1. Permitiu xeque-mate
     if (evalAfter.mate !== null && evalAfter.mate * sign < 0) {
       const m = Math.abs(evalAfter.mate);
       return `Cuidado! ${san} permite xeque-mate forçado em ${m} lance${m > 1 ? "s" : ""}.${bestSuffix}`;
     }
 
-    // 2. Deixou passar xeque-mate
     if (evalBefore.mate !== null && evalBefore.mate * sign > 0 && !(evalAfter.mate !== null && evalAfter.mate * sign > 0)) {
       return `Você deixou passar uma chance de xeque-mate forçado!${bestSuffix}`;
     }
 
-    // 3. Simula a punição para detectar qual peça ficou vulnerável
     const pv = evalAfter.pv || [];
     if (pv.length > 0) {
       const sim = new Chess(fenAfter);
@@ -559,7 +712,6 @@
       }
     }
 
-    // 4. Perdeu captura tática
     const tmpBefore = new Chess(fenBefore);
     if (bestMove && bestMove.length >= 4) {
       const bestObj = tmpBefore.move({
@@ -610,6 +762,7 @@
 
     puzzles: {
       category: "tactics",
+      mistakeSubcat: "all",
       current: null,
       chess: new Chess(),
       step: 0,
@@ -968,10 +1121,53 @@
   };
 
   /* -----------------------------------------------------------------------
-     8. ABA 1: ACADEMIA DE EXERCÍCIOS (INCLUINDO MODO MISTO)
+     8. ABA 1: ACADEMIA DE EXERCÍCIOS + CAIXINHAS DE MEUS ERROS & DIAGNÓSTICO
      ----------------------------------------------------------------------- */
+  const updateMistakesSubcatsUI = () => {
+    const counts = { all: store.mistakes.length, abertura: 0, mate: 0, tatica: 0, final: 0, meio_jogo: 0 };
+    store.mistakes.forEach((m) => {
+      if (counts[m.bucket] !== undefined) counts[m.bucket]++;
+      else counts.meio_jogo++;
+    });
+
+    Object.entries(counts).forEach(([k, val]) => {
+      if (DOM.subCounts[k]) DOM.subCounts[k].textContent = val;
+    });
+
+    const inMistakes = state.puzzles.category === "mistakes";
+    DOM.mistakesSubcatsWrap.classList.toggle("hidden", !inMistakes);
+    DOM.mistakesSubcatBtns.forEach((b) =>
+      b.classList.toggle("active", b.dataset.subcat === state.puzzles.mistakeSubcat)
+    );
+
+    // Diagnóstico automático do Treinador
+    if (inMistakes && store.mistakes.length > 0) {
+      const ranked = ["abertura", "tatica", "mate", "final", "meio_jogo"]
+        .map((k) => ({ key: k, count: counts[k] }))
+        .sort((a, b) => b.count - a.count);
+
+      const top = ranked[0];
+      if (top && top.count > 0) {
+        const info = BUCKET_TIPS[top.key];
+        DOM.mistakesDiagnosis.textContent = `📊 Seu maior ponto de melhoria: ${info.name} (${top.count} erro${top.count > 1 ? "s" : ""}). Dica: ${info.tip}`;
+        DOM.mistakesDiagnosis.classList.remove("hidden");
+      } else {
+        DOM.mistakesDiagnosis.classList.add("hidden");
+      }
+    } else {
+      DOM.mistakesDiagnosis.classList.add("hidden");
+    }
+  };
+
   const getPuzzlesForCategory = (cat) => {
-    if (cat === "mistakes") return store.mistakes;
+    if (cat === "mistakes") {
+      const sub = state.puzzles.mistakeSubcat;
+      const filtered = sub === "all"
+        ? [...store.mistakes]
+        : store.mistakes.filter((m) => (m.bucket || "meio_jogo") === sub);
+      // Repetição inteligente: mostra primeiro os que você acertou menos vezes!
+      return filtered.sort((a, b) => (a.hits || 0) - (b.hits || 0));
+    }
     const all = Array.isArray(window.CHESS_PUZZLES) ? window.CHESS_PUZZLES : [];
     if (cat === "mixed") return [...all];
     return all.filter((p) => p.category === cat).sort((a, b) => a.rating - b.rating);
@@ -981,6 +1177,7 @@
     DOM.puzzleRating.textContent = store.rating;
     DOM.puzzleStreak.textContent = store.streak;
     DOM.mistakesCount.textContent = store.mistakes.length;
+    updateMistakesSubcatsUI();
   };
 
   const setPuzzleFeedback = (type, text) => {
@@ -996,6 +1193,7 @@
   const loadNextPuzzle = (cat = state.puzzles.category, forceSpecific = null) => {
     state.puzzles.category = cat;
     DOM.puzzleCatBtns.forEach((b) => b.classList.toggle("active", b.dataset.cat === cat));
+    updateMistakesSubcatsUI();
 
     const list = getPuzzlesForCategory(cat);
     if (!list.length) {
@@ -1007,13 +1205,21 @@
       state.hintSq = null;
       state.lastMove = null;
       state.squareBadge = null;
+      DOM.btnDeleteMistake.classList.add("hidden");
 
       if (cat === "mistakes") {
-        DOM.puzzleThemeBadge.textContent = "Caderno de Erros";
+        const subName =
+          state.puzzles.mistakeSubcat === "all"
+            ? "Caderno de Erros"
+            : BUCKET_TIPS[state.puzzles.mistakeSubcat]?.name || "Caixinha";
+        DOM.puzzleThemeBadge.textContent = subName;
         DOM.puzzleDiffLabel.textContent = "0 salvos";
-        DOM.puzzleTitle.textContent = "Nenhum erro salvo ainda";
+        DOM.puzzleTitle.textContent =
+          state.puzzles.mistakeSubcat === "all"
+            ? "Nenhum erro salvo ainda"
+            : `Nenhum erro salvo em ${subName}`;
         DOM.puzzleDesc.textContent =
-          "Quando você analisar uma partida na aba 'Revisar' e clicar em 'Salvar Erro', suas gafes aparecerão aqui para você treinar!";
+          "Analise uma partida na aba 'Revisar' e clique em '📌 Salvar Todos os Meus Erros' para encher suas caixinhas automaticamente!";
       } else {
         DOM.puzzleThemeBadge.textContent = "Aviso";
         DOM.puzzleDiffLabel.textContent = "puzzles.js";
@@ -1030,7 +1236,11 @@
 
     let chosen = forceSpecific;
     if (!chosen) {
-      if (cat === "mixed") {
+      if (cat === "mistakes") {
+        // Prioriza os menos acertados, mas sem repetir exatamente o atual se houver outros
+        const others = list.filter((p) => !state.puzzles.current || p.id !== state.puzzles.current.id);
+        chosen = others.length ? others[0] : list[0];
+      } else if (cat === "mixed") {
         const pool = list.filter((p) => !state.puzzles.current || p.id !== state.puzzles.current.id);
         chosen = pool[Math.floor(Math.random() * pool.length)] || list[0];
       } else {
@@ -1068,16 +1278,28 @@
       DOM.puzzleDiffLabel.textContent = `Nível ${chosen.rating}`;
       DOM.puzzleTitle.textContent = `${sideLabel} • Encontre o melhor lance!`;
       DOM.puzzleDesc.textContent = "Pode ser uma tática ou uma sequência de xeque-mate. Analise com calma!";
-    } else {
-      DOM.puzzleThemeBadge.textContent = chosen.theme || "Exercício";
-      DOM.puzzleDiffLabel.textContent = chosen.rating ? `Nível ${chosen.rating}` : "Seu erro";
+      DOM.btnDeleteMistake.classList.add("hidden");
+    } else if (cat === "mistakes") {
+      DOM.puzzleThemeBadge.textContent = chosen.theme || "Meu Erro";
+      DOM.puzzleDiffLabel.textContent = `Acertado ${chosen.hits || 0}x`;
       DOM.puzzleTitle.textContent = chosen.title;
       DOM.puzzleDesc.textContent = `${chosen.desc} (${totalPlayerMoves} lance${totalPlayerMoves > 1 ? "s" : ""})`;
+      DOM.btnDeleteMistake.classList.remove("hidden");
+    } else {
+      DOM.puzzleThemeBadge.textContent = chosen.theme || "Exercício";
+      DOM.puzzleDiffLabel.textContent = `Nível ${chosen.rating}`;
+      DOM.puzzleTitle.textContent = chosen.title;
+      DOM.puzzleDesc.textContent = `${chosen.desc} (${totalPlayerMoves} lance${totalPlayerMoves > 1 ? "s" : ""})`;
+      DOM.btnDeleteMistake.classList.add("hidden");
     }
 
     setPuzzleFeedback(null, "");
-    const solvedInCat = list.filter((p) => store.solvedIds.includes(p.id)).length;
-    DOM.puzzleProgressNote.textContent = `Resolvidos nesta categoria: ${solvedInCat} de ${list.length}`;
+    if (cat === "mistakes") {
+      DOM.puzzleProgressNote.textContent = `${list.length} erro(s) nesta caixinha — você pode refazer quantas vezes quiser!`;
+    } else {
+      const solvedInCat = list.filter((p) => store.solvedIds.includes(p.id)).length;
+      DOM.puzzleProgressNote.textContent = `Resolvidos nesta categoria: ${solvedInCat} de ${list.length}`;
+    }
 
     updateEvalBar(0, null, false);
     updatePlayerBars(
@@ -1099,11 +1321,11 @@
     if (!moveObj) return;
 
     const isLastPlayerMove = state.puzzles.step >= pz.moves.length - 1;
-    const isMateCat = pz.category && pz.category.startsWith("mate");
+    const isMatePuzzle = (pz.category && pz.category.startsWith("mate")) || pz.isMateMissed;
     const isCorrect =
       playedUci === expectedUci ||
       (playedUci.slice(0, 4) === expectedUci.slice(0, 4) && (!expectedUci[4] || playedUci[4] === expectedUci[4])) ||
-      (isLastPlayerMove && isMateCat && testChess.in_checkmate());
+      (isLastPlayerMove && isMatePuzzle && testChess.in_checkmate());
 
     if (!isCorrect) {
       state.puzzles.failedOnce = true;
@@ -1151,16 +1373,25 @@
         store.streak += 1;
         store.rating += 15;
       }
-      if (!store.solvedIds.includes(pz.id)) {
+
+      if (state.puzzles.category === "mistakes") {
+        // Incrementa contador de acertos para repetição espaçada infinita!
+        pz.hits = (pz.hits || 0) + 1;
+        DOM.puzzleDiffLabel.textContent = `Acertado ${pz.hits}x`;
+      } else if (!store.solvedIds.includes(pz.id)) {
         store.solvedIds.push(pz.id);
       }
+
       saveStore();
       updatePuzzleStatsUI();
       const extraInfo = state.puzzles.category === "mixed" ? ` (Tema: ${pz.theme})` : "";
       setPuzzleFeedback("success", `🎉 Perfeito! Exercício concluído!${extraInfo} Clique em 'Próximo'.`);
-      const list = getPuzzlesForCategory(state.puzzles.category);
-      const solvedInCat = list.filter((p) => store.solvedIds.includes(p.id)).length;
-      DOM.puzzleProgressNote.textContent = `Resolvidos nesta categoria: ${solvedInCat} de ${list.length}`;
+
+      if (state.puzzles.category !== "mistakes") {
+        const list = getPuzzlesForCategory(state.puzzles.category);
+        const solvedInCat = list.filter((p) => store.solvedIds.includes(p.id)).length;
+        DOM.puzzleProgressNote.textContent = `Resolvidos nesta categoria: ${solvedInCat} de ${list.length}`;
+      }
       return;
     }
 
@@ -1246,8 +1477,17 @@
     playNextStep();
   };
 
+  const deleteCurrentMistake = () => {
+    const pz = state.puzzles.current;
+    if (!pz || state.puzzles.category !== "mistakes") return;
+    store.mistakes = store.mistakes.filter((m) => m.id !== pz.id);
+    saveStore();
+    updatePuzzleStatsUI();
+    loadNextPuzzle("mistakes");
+  };
+
   /* -----------------------------------------------------------------------
-     9. ABA 2: REVISAR PARTIDA (SEM SPOILER + FILTRO ADVERSÁRIO + FILA LIMPA)
+     9. ABA 2: REVISAR PARTIDA (SALVAR TODOS OS ERROS + SEM SPOILER)
      ----------------------------------------------------------------------- */
   const stopRefutationAnimation = () => {
     if (state.review.refutationTimer) {
@@ -1353,7 +1593,6 @@
     state.review.whiteName = header.White || "Brancas";
     state.review.blackName = header.Black || "Pretas";
 
-    // Detecta automaticamente a cor pelo usuário salvo se o PGN for colado manualmente
     let detectedPerspective = forcedPerspective;
     if (!detectedPerspective && store.chesscomUser) {
       const u = store.chesscomUser.toLowerCase();
@@ -1410,6 +1649,7 @@
     DOM.reviewSummary.classList.add("hidden");
     DOM.reviewProgressWrap.classList.add("hidden");
     DOM.btnGuidedMistakes.classList.add("hidden");
+    DOM.btnSaveAllMistakes.classList.add("hidden");
     DOM.coachActions.classList.add("hidden");
     DOM.retryBanner.classList.add("hidden");
 
@@ -1464,17 +1704,19 @@
   const refreshGuidedButton = () => {
     if (!state.review.analyzed) {
       DOM.btnGuidedMistakes.classList.add("hidden");
+      DOM.btnSaveAllMistakes.classList.add("hidden");
       return;
     }
     const pColor = state.review.perspective;
     const allBad = state.review.moves.filter(
-      (m) => m.color === pColor && (m.cls === "mistake" || m.cls === "blunder")
+      (m) => m.color === pColor && (m.cls === "mistake" || m.cls === "blunder") && m.bestMove
     );
     const remaining = allBad.filter((m) => !m.fixed).map((m) => m.index);
     state.review.guidedQueue = remaining;
 
     if (allBad.length === 0) {
       DOM.btnGuidedMistakes.classList.add("hidden");
+      DOM.btnSaveAllMistakes.classList.add("hidden");
       return;
     }
 
@@ -1487,6 +1729,39 @@
       DOM.btnGuidedMistakes.disabled = true;
       DOM.btnGuidedMistakes.className = "btn btn-primary full-width";
       DOM.btnGuidedMistakes.textContent = "🏆 Todas as gafes desta partida foram corrigidas!";
+    }
+
+    // Botão 1 clique para salvar todos os erros da partida nas caixinhas!
+    DOM.btnSaveAllMistakes.classList.remove("hidden");
+    DOM.btnSaveAllMistakes.disabled = false;
+    DOM.btnSaveAllMistakes.textContent = `📌 Salvar Todos os Meus Erros (${allBad.length}) nas Caixinhas`;
+  };
+
+  const saveAllMistakesFromGame = () => {
+    if (!state.review.analyzed) return;
+    const pColor = state.review.perspective;
+    const allBad = state.review.moves.filter(
+      (m) => m.color === pColor && (m.cls === "mistake" || m.cls === "blunder") && m.bestMove
+    );
+
+    let added = 0;
+    allBad.forEach((mv) => {
+      const rec = buildMistakeRecord(mv);
+      if (!store.mistakes.some((m) => m.id === rec.id)) {
+        store.mistakes.unshift(rec);
+        added++;
+      }
+    });
+
+    if (added > 0) {
+      saveStore();
+      updatePuzzleStatsUI();
+      Sound.success();
+      DOM.btnSaveAllMistakes.textContent = `✅ ${added} erro(s) salvos e organizados nas caixinhas!`;
+      DOM.btnSaveAllMistakes.disabled = true;
+    } else {
+      DOM.btnSaveAllMistakes.textContent = "✅ Todos os erros desta partida já estão salvos!";
+      DOM.btnSaveAllMistakes.disabled = true;
     }
   };
 
@@ -1541,7 +1816,6 @@
             ? { sq: mv.to, cls: "best", text: "✅" }
             : { sq: mv.to, cls: mv.cls, text: mv.badge };
 
-          // Sem spoiler! Só desenha seta verde e cita melhor lance se já revelado ou corrigido
           const showBest = !isError || mv.revealed || mv.fixed;
           if (isError && showBest && mv.bestMove) {
             state.arrows = [{ from: mv.bestMove.slice(0, 2), to: mv.bestMove.slice(2, 4), color: "green" }];
@@ -1679,7 +1953,6 @@
     refreshGuidedButton();
   };
 
-  // Animação "Ver Punição" bem calma (1.3s por lance)
   const playRefutation = () => {
     if (state.review.index === 0 || !state.review.analyzed) return;
     stopRefutationAnimation();
@@ -1731,7 +2004,6 @@
     runStep();
   };
 
-  // Modo "Corrigir Gafe" (Sem spoiler, removendo erros conforme você acerta!)
   const startRetryForMove = (moveIdx, isGuided = false) => {
     stopRefutationAnimation();
     const mv = state.review.moves[moveIdx];
@@ -1850,30 +2122,21 @@
     const mv = state.review.moves[state.review.index - 1];
     if (!mv || !mv.bestMove) return;
 
-    const id = `err_${mv.fenBefore.split(" ")[0]}_${mv.bestMove}`;
-    if (store.mistakes.some((m) => m.id === id)) {
+    const rec = buildMistakeRecord(mv);
+    if (store.mistakes.some((m) => m.id === rec.id)) {
       alert("Esse erro já está salvo no seu Caderno de Erros!");
       return;
     }
 
-    const who = mv.color === "w" ? "Brancas" : "Pretas";
-    store.mistakes.unshift({
-      id,
-      category: "mistakes",
-      rating: 0,
-      theme: "Meu Erro de Partida",
-      title: `Corrija sua jogada (${mv.san})`,
-      desc: `${who} jogam. Na partida você jogou ${mv.san} (${mv.label}). Encontre o melhor lance!`,
-      fen: mv.fenBefore,
-      moves: [mv.bestMove]
-    });
+    store.mistakes.unshift(rec);
     saveStore();
     updatePuzzleStatsUI();
     Sound.success();
-    DOM.btnSaveMistake.textContent = "✅ Salvo!";
+    const boxName = BUCKET_TIPS[rec.bucket]?.name || "Meus Erros";
+    DOM.btnSaveMistake.textContent = `✅ Salvo (${boxName})!`;
     setTimeout(() => {
       DOM.btnSaveMistake.textContent = "📌 Salvar Erro";
-    }, 1500);
+    }, 1800);
   };
 
   /* -----------------------------------------------------------------------
@@ -1983,7 +2246,6 @@
     const myToken = state.bot.moveToken;
 
     const playedUci = `${from}${to}${promotion || ""}`;
-    // Só limpa o selo antigo quando o JOGADOR faz um novo lance!
     state.lastMove = { from, to };
     state.arrows = [];
     state.hintSq = null;
@@ -2033,15 +2295,12 @@
         };
 
         state.bot.lastPlayerMoveInfo = { ...info, to, item };
-
-        // Mantém o selo fixo na casa onde você jogou (não some quando o bot joga!)
         state.squareBadge = { sq: to, cls: info.cls, text: info.badge };
 
         const isErr = info.cls === "inaccuracy" || info.cls === "mistake" || info.cls === "blunder";
         if (info.cls === "blunder" || info.cls === "mistake") {
           Sound.error();
         }
-        // Só desenha seta verde se a chave separada "Mostrar qual era o melhor lance" estiver LIGADA!
         if (wantsBest && isErr && prevEval.bestMove) {
           state.arrows = [{ from: prevEval.bestMove.slice(0, 2), to: prevEval.bestMove.slice(2, 4), color: "green" }];
         }
@@ -2071,7 +2330,6 @@
     const depthBySkill = { 1: 2, 4: 4, 8: 7, 13: 10, 18: 13 };
     const botDepth = depthBySkill[state.bot.skill] || 5;
 
-    // Pausa bem calma (1.8s quando o avaliador está ligado) para você ler e observar com tranquilidade!
     const pauseMs = DOM.optBotLiveCoach.checked ? 1800 : 850;
     await new Promise((r) => setTimeout(r, pauseMs));
 
@@ -2101,8 +2359,6 @@
 
     if (moveObj) {
       state.lastMove = { from: moveObj.from, to: moveObj.to };
-      // NÃO apagamos state.squareBadge nem o card do treinador aqui!
-      // Assim a avaliação continua na sua peça até você fazer o próximo movimento!
       if (c.in_check()) Sound.check();
       else if (moveObj.captured) Sound.capture();
       else Sound.move();
@@ -2179,6 +2435,7 @@
 
     if (tabName === "puzzles") {
       updateEvalBar(0, null, false);
+      updateMistakesSubcatsUI();
       if (state.puzzles.current) {
         const turn = state.puzzles.chess.turn();
         state.flipped = turn === "b";
@@ -2253,12 +2510,19 @@
     DOM.puzzleCatBtns.forEach((btn) => {
       btn.addEventListener("click", () => loadNextPuzzle(btn.dataset.cat));
     });
+    DOM.mistakesSubcatBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.puzzles.mistakeSubcat = btn.dataset.subcat;
+        loadNextPuzzle("mistakes");
+      });
+    });
     DOM.btnPuzzleHint.addEventListener("click", givePuzzleHint);
     DOM.btnPuzzleSolution.addEventListener("click", playPuzzleSolution);
     DOM.btnPuzzleRetry.addEventListener("click", () => {
       if (state.puzzles.current) loadNextPuzzle(state.puzzles.category, state.puzzles.current);
     });
     DOM.btnPuzzleNext.addEventListener("click", () => loadNextPuzzle(state.puzzles.category));
+    DOM.btnDeleteMistake.addEventListener("click", deleteCurrentMistake);
 
     // --- Aba Revisar ---
     DOM.btnFetchChesscom.addEventListener("click", fetchChessComGames);
@@ -2288,6 +2552,7 @@
     DOM.btnStartAnalysis.addEventListener("click", runFullGameAnalysis);
     DOM.btnShowRefutation.addEventListener("click", playRefutation);
     DOM.btnSaveMistake.addEventListener("click", saveCurrentMistakeToNotebook);
+    DOM.btnSaveAllMistakes.addEventListener("click", saveAllMistakesFromGame);
     DOM.btnRevealBest.addEventListener("click", () => {
       if (state.review.index === 0) return;
       const mv = state.review.moves[state.review.index - 1];
@@ -2369,6 +2634,7 @@
   };
 
   const boot = () => {
+    migrateStoredMistakes();
     if (store.chesscomUser) DOM.chesscomUser.value = store.chesscomUser;
     updatePuzzleStatsUI();
     setupBoardPointerEvents();
