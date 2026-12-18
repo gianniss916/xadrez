@@ -7,12 +7,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ChessCoach • Dojo de Xadrez</title>
-  <link rel="manifest" href="./manifest.json?v=30" />
+  <link rel="manifest" href="./manifest.json?v=31" />
   <link rel="icon" type="image/svg+xml" href="https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/wN.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=30" />
+  <link rel="stylesheet" href="./style.css?v=31" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 </head>
 <body>
@@ -22,7 +22,7 @@
       <div class="top-left">
         <img src="https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/wN.svg" alt="Cavalo" class="brand-icon" />
         <div>
-          <div class="brand">ChessCoach <small class="ver-tag">v3.0</small></div>
+          <div class="brand">ChessCoach <small class="ver-tag">v3.1</small></div>
           <div class="sync-row" id="engine-status">
             <span class="sync-dot warn" id="engine-dot"></span>
             <span id="engine-txt">Iniciando Stockfish...</span>
@@ -37,7 +37,7 @@
     </div>
   </header>
 
-  <!-- Navegação flutuante em pílula (Celular) / Barra limpa (Desktop) -->
+  <!-- Navegação flutuante em pílula -->
   <nav class="org-tabs" id="nav-tabs" aria-label="Navegação principal">
     <button class="org-tab active" data-tab="hoje">
       <span>🏠</span>
@@ -63,7 +63,7 @@
         <div>
           <span class="sec-title">Seu Perfil Chess.com</span>
           <h1 id="home-greeting">Conecte sua conta</h1>
-          <p class="sub" id="home-subtitle">Puxe seu rating e suas partidas automaticamente para treinar sem pagar caro.</p>
+          <p class="sub" id="home-subtitle">Puxe seu rating e suas partidas automaticamente para treinar com foco.</p>
         </div>
         <button class="btn mini hidden" id="btn-change-user">Trocar conta</button>
       </div>
@@ -82,9 +82,12 @@
           <span>Blitz</span>
           <b id="rating-blitz">--</b>
         </div>
-        <div class="stat-pill">
+        <div class="stat-pill stat-pill-ctrl">
           <span>Ciclos hoje</span>
-          <b id="sessions-today-count">0</b>
+          <div class="stat-ctrl-row">
+            <b id="sessions-today-count">0</b>
+            <button class="tiny-x-btn" id="btn-dec-sessions" title="Diminuir se clicou sem querer">−</button>
+          </div>
         </div>
       </div>
     </section>
@@ -96,24 +99,34 @@
           <span class="sec-title">Protocolo de Evolução</span>
           <h2 id="cycle-heading">Ciclo #1 do dia</h2>
         </div>
-        <button class="btn mini" id="btn-new-cycle" title="Iniciar um novo ciclo completo">↻ Novo Ciclo</button>
+        <div class="step-actions">
+          <button class="btn mini" id="btn-prev-cycle" title="Voltar 1 ciclo ou zerar passos">↶ Desfazer</button>
+          <button class="btn mini" id="btn-new-cycle" title="Iniciar próximo ciclo">↻ Novo Ciclo</button>
+        </div>
       </div>
-      <p class="sub">Faça quantos ciclos quiser no dia: aqueça nos seus erros, jogue no Chess.com e revise aqui.</p>
+      <p class="sub">Aqueça nos seus erros, jogue no Chess.com e revise aqui. Pode clicar em qualquer passo concluído para desmarcar.</p>
 
       <div class="cycle-steps">
         <!-- Passo 1: Aquecimento -->
         <div class="cycle-step" id="step-warmup">
-          <div class="step-num">1</div>
+          <button class="step-num" id="btn-toggle-warmup-done" title="Marcar/Desmarcar passo">1</button>
           <div class="step-body">
             <div class="step-title">Aquecimento Inteligente</div>
-            <div class="sub" id="step-warmup-desc">6 exercícios focados nos seus maiores pontos de melhoria</div>
+            <div class="sub" id="step-warmup-desc">10 exercícios priorizando seus erros salvos</div>
           </div>
-          <button class="btn primary mini" id="btn-start-warmup">Começar</button>
+          <div class="step-actions">
+            <select id="warmup-size" class="mini-sel" title="Quantidade de exercícios no aquecimento">
+              <option value="6">6 ex.</option>
+              <option value="10" selected>10 ex.</option>
+              <option value="15">15 ex.</option>
+            </select>
+            <button class="btn primary mini" id="btn-start-warmup">Começar</button>
+          </div>
         </div>
 
         <!-- Passo 2: Jogar no Chess.com -->
         <div class="cycle-step" id="step-play">
-          <div class="step-num">2</div>
+          <button class="step-num" id="btn-toggle-play-done" title="Marcar/Desmarcar passo">2</button>
           <div class="step-body">
             <div class="step-title">Jogar 1 partida no Chess.com</div>
             <div class="sub">Recomendado: Rápidas (10 min) para pensar com calma</div>
@@ -126,12 +139,12 @@
 
         <!-- Passo 3: Revisar & Corrigir -->
         <div class="cycle-step" id="step-review">
-          <div class="step-num">3</div>
+          <button class="step-num" id="btn-toggle-review-done" title="Marcar/Desmarcar passo">3</button>
           <div class="step-body">
-            <div class="step-title">Revisar e corrigir suas gafes</div>
-            <div class="sub" id="step-review-desc">Abra sua partida abaixo, corrija os erros e salve no treino</div>
+            <div class="step-title">Revisar a partida e salvar os erros</div>
+            <div class="sub" id="step-review-desc">Clique na partida abaixo para abrir o boletim completo</div>
           </div>
-          <span class="step-badge" id="step-review-badge">Pendente</span>
+          <button class="step-badge" id="step-review-badge" title="Clique para marcar/desmarcar">Pendente</button>
         </div>
       </div>
     </section>
@@ -194,12 +207,18 @@
       </div>
 
       <!-- Barra de Navegação Colada no Tabuleiro (Zero rolagem no celular!) -->
-      <div class="board-nav-bar hidden" id="board-review-bar">
-        <button class="btn mini" id="btn-move-start" title="Início">⏮</button>
-        <button class="btn mini" id="btn-move-prev" title="Lance anterior">◀</button>
-        <div class="move-indicator" id="board-move-indicator">Início</div>
-        <button class="btn mini" id="btn-move-next" title="Próximo lance">▶</button>
-        <button class="btn mini" id="btn-move-end" title="Final">⏭</button>
+      <div class="board-review-controls hidden" id="board-review-bar">
+        <div class="board-nav-bar">
+          <button class="btn mini" id="btn-move-start" title="Início">⏮</button>
+          <button class="btn mini" id="btn-move-prev" title="Lance anterior">◀</button>
+          <div class="move-indicator" id="board-move-indicator">Início</div>
+          <button class="btn mini" id="btn-move-next" title="Próximo lance">▶</button>
+          <button class="btn mini" id="btn-move-end" title="Final">⏭</button>
+        </div>
+        <div class="board-sub-actions">
+          <button class="btn primary mini" id="btn-next-key">⚡ Próximo Momento-Chave</button>
+          <button class="btn mini" id="btn-toggle-explore" title="Arraste peças livremente para testar variantes">🧪 Explorar</button>
+        </div>
       </div>
     </section>
 
@@ -210,7 +229,7 @@
       <!-- PAINEL: REVISÃO DE PARTIDA            -->
       <!-- ===================================== -->
       <div class="tab-panel" id="panel-review">
-        <!-- Estado vazio (nenhuma partida carregada) -->
+        <!-- Estado vazio -->
         <div class="glass-card empty-state" id="review-empty">
           <h2>Nenhuma partida carregada</h2>
           <p class="sub">Escolha uma partida recente na aba <strong>Hoje</strong> ou cole o PGN de qualquer jogo (inclusive contra os robôs do Chess.com).</p>
@@ -232,38 +251,32 @@
             <div class="progress-bar"><div class="progress-fill" id="review-progress-fill"></div></div>
           </div>
 
-          <!-- Cartão do Treinador (colado perto do tabuleiro!) -->
+          <!-- Cartão do Treinador (Explicação + Ver Ideia + Punição + Tentar) -->
           <div class="glass-card coach-card" id="coach-box">
             <div class="coach-header">
               <span class="coach-badge" id="coach-badge">🔍</span>
               <strong id="coach-title">Partida pronta</strong>
             </div>
             <p class="coach-text" id="coach-text">Analisando seus lances...</p>
+            <p class="coach-best-why hidden" id="coach-best-why"></p>
 
-            <!-- Apenas 3 ações limpas quando houver erro -->
             <div class="coach-actions hidden" id="coach-actions">
-              <button class="btn primary mini" id="btn-retry-blunder">🎯 Corrigir</button>
-              <button class="btn mini" id="btn-show-refutation">⚔️ Punição</button>
-              <button class="btn mini" id="btn-reveal-best">👁️ Revelar</button>
+              <button class="btn primary mini" id="btn-retry-blunder">🎯 Tentar outro lance</button>
+              <button class="btn mini" id="btn-show-best-line">▶️ Ver Ideia (Melhor)</button>
+              <button class="btn mini" id="btn-show-refutation">⚔️ Ver Punição</button>
             </div>
 
-            <!-- Banner do modo tentativa -->
+            <!-- Banner para Tentativa ou Modo Explorar -->
             <div class="retry-banner hidden" id="retry-banner">
               <span id="retry-banner-text">Tente achar uma jogada melhor no tabuleiro!</span>
-              <button class="btn mini" id="btn-exit-retry">Sair</button>
+              <button class="btn mini" id="btn-exit-retry">Voltar à partida</button>
             </div>
           </div>
 
-          <!-- Ações Principais Pós-Análise -->
-          <div class="review-cta-row hidden" id="review-ctas">
-            <button class="btn primary full" id="btn-guided-mistakes">🎯 Corrigir Minhas Gafes</button>
-            <button class="btn full" id="btn-save-all-mistakes">📌 Salvar Erros no Treino</button>
-          </div>
-
-          <!-- Resumo Limpo da Partida -->
-          <div class="glass-card hidden" id="review-summary-card">
+          <!-- Boletim da Partida (Report Card estilo Chess.com!) -->
+          <div class="glass-card hidden" id="review-report-card">
             <div class="sec-head">
-              <span class="sec-title">Seu Desempenho</span>
+              <span class="sec-title">Boletim da Partida</span>
               <label class="inline-select">
                 <span>Sua cor:</span>
                 <select id="review-perspective" class="mini-sel">
@@ -273,17 +286,56 @@
               </label>
             </div>
 
+            <!-- Gráfico de Vantagem (Clicável!) -->
+            <div class="eval-graph-wrap" title="Clique em qualquer ponto para pular para o lance">
+              <svg id="eval-graph" class="eval-graph" viewBox="0 0 300 72" preserveAspectRatio="none"></svg>
+            </div>
+
+            <!-- Rating Estimado + Precisão -->
+            <div class="report-hero-row">
+              <div class="report-metric">
+                <span class="sub">Jogou como</span>
+                <b id="report-perf-rating">~--</b>
+              </div>
+              <div class="report-metric">
+                <span class="sub">Precisão</span>
+                <b id="sum-accuracy">--%</b>
+              </div>
+            </div>
+
+            <!-- Nota por Fase do Jogo (Abertura / Meio-Jogo / Final) -->
+            <div class="phase-grades">
+              <div class="phase-item">
+                <span>Abertura</span>
+                <strong id="grade-opening">—</strong>
+              </div>
+              <div class="phase-item">
+                <span>Meio-Jogo</span>
+                <strong id="grade-middle">—</strong>
+              </div>
+              <div class="phase-item">
+                <span>Final</span>
+                <strong id="grade-endgame">—</strong>
+              </div>
+            </div>
+
+            <!-- Contadores Limpos -->
             <div class="summary-grid">
-              <div class="sum-item"><span class="sum-val" id="sum-accuracy">--%</span><span class="sum-lbl">Precisão</span></div>
               <div class="sum-item book"><span class="sum-val" id="sum-book">0</span><span class="sum-lbl">📖 Livro</span></div>
               <div class="sum-item brilliant"><span class="sum-val" id="sum-brilliant">0</span><span class="sum-lbl">!! Brilh.</span></div>
               <div class="sum-item best"><span class="sum-val" id="sum-best">0</span><span class="sum-lbl">⭐ Ótimos</span></div>
+              <div class="sum-item miss"><span class="sum-val" id="sum-miss">0</span><span class="sum-lbl">❌ Perdidas</span></div>
               <div class="sum-item mistake"><span class="sum-val" id="sum-mistake">0</span><span class="sum-lbl">? Erros</span></div>
               <div class="sum-item blunder"><span class="sum-val" id="sum-blunder">0</span><span class="sum-lbl">?? Gafes</span></div>
             </div>
+
+            <!-- Botão Salvar Erros no Treino -->
+            <button class="btn primary full hidden" id="btn-save-all-mistakes">
+              📌 Salvar Erros no Treino
+            </button>
           </div>
 
-          <!-- Lista de Lances -->
+          <!-- Lista de Lances Completa -->
           <div class="glass-card move-list-card">
             <div class="sec-head">
               <span class="sec-title">Lances da Partida</span>
@@ -302,12 +354,12 @@
         <div class="warmup-banner hidden" id="warmup-banner">
           <div>
             <strong id="warmup-title">🔥 Aquecimento do Ciclo</strong>
-            <div class="sub" id="warmup-sub">Exercício 1 de 6</div>
+            <div class="sub" id="warmup-sub">Exercício 1 de 10</div>
           </div>
           <button class="btn mini" id="btn-exit-warmup">Sair</button>
         </div>
 
-        <!-- Seletor Principal: Meus Erros vs Academia Base -->
+        <!-- Seletor Principal -->
         <div class="tabs" id="train-mode-tabs">
           <button class="tab active" data-mode="mistakes">📌 Meus Erros (<span id="mistakes-count">0</span>)</button>
           <button class="tab" data-mode="academy">🎓 Academia Base</button>
@@ -393,7 +445,7 @@
   <!-- Toast Flutuante -->
   <div class="toast" id="toast"></div>
 
-  <script src="./puzzles.js?v=30"></script>
-  <script src="./app.js?v=30"></script>
+  <script src="./puzzles.js?v=31"></script>
+  <script src="./app.js?v=31"></script>
 </body>
 </html>
