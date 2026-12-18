@@ -1,5 +1,5 @@
 /* =========================================================================
-   ChessCoach v3.1 — MAIN (Hoje/Ciclos, Treino/Aquecimento e Eventos)
+   ChessCoach v3.2 — MAIN (Aquecimento no Seu Ritmo + Explicação do Lance)
    ========================================================================= */
 
 (() => {
@@ -11,7 +11,7 @@
   const tr = st.train;
 
   /* -----------------------------------------------------------------------
-     1. Migração de Erros Antigos & Helpers das Caixinhas
+     1. Migração de Erros & Helpers das Caixinhas
      ----------------------------------------------------------------------- */
   const migrateMistakes = () => {
     let changed = false;
@@ -48,7 +48,71 @@
   };
 
   /* -----------------------------------------------------------------------
-     2. TELA 1: HOJE (Perfil Chess.com, Ciclos Reversíveis e Partidas)
+     2. Explicador Automático do Exercício ("Por que esse era o melhor lance?")
+     ----------------------------------------------------------------------- */
+  const explainPuzzleWhy = (pz) => {
+    if (!pz || !pz.fen || !pz.moves || !pz.moves.length) return "";
+    const sim = new Chess(pz.fen);
+    const moverColor = sim.turn();
+    const oppColor = moverColor === "w" ? "b" : "w";
+    const matStart = CC.calcMaterial(sim, moverColor) - CC.calcMaterial(sim, oppColor);
+
+    const playedList = [];
+    for (let i = 0; i < pz.moves.length; i++) {
+      const u = pz.moves[i];
+      if (!u || u.length < 4) break;
+      const mv = sim.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || "q" });
+      if (!mv) break;
+      playedList.push(mv);
+    }
+
+    const first = playedList[0];
+    if (!first) return "";
+
+    const lineStr = playedList.map((m) => m.san).join(" → ");
+    const matEnd = CC.calcMaterial(sim, moverColor) - CC.calcMaterial(sim, oppColor);
+    const matGain = matEnd - matStart;
+    const isMate = sim.in_checkmate();
+
+    if (isMate) {
+      const total = Math.ceil(playedList.length / 2);
+      const sac = playedList.some((m, i) => i % 2 === 1 && m.captured && (CC.PIECE_VALUES[m.captured] || 0) >= 3);
+      return sac
+        ? `Por que funcionou: com sacrifício forçado (${lineStr}), você tirou todas as defesas e aplicou xeque-mate em ${total} lance${total > 1 ? "s" : ""}!`
+        : `Por que funcionou: sequência forçada (${lineStr}) que tirou todas as casas de fuga do Rei adversário — xeque-mate!`;
+    }
+
+    if (first.san === "O-O" || first.san === "O-O-O") {
+      return `Por que ${first.san} era o melhor: coloca seu Rei em segurança com o roque e traz a Torre para o jogo!`;
+    }
+
+    if (first.flags && first.flags.includes("p")) {
+      return `Por que ${first.san} era o melhor: promove seu peão e cria vantagem decisiva!`;
+    }
+
+    const myCaptures = playedList.filter((m, i) => i % 2 === 0 && m.captured);
+    if (matGain >= 2 && myCaptures.length > 0) {
+      const biggest = myCaptures.sort((a, b) => (CC.PIECE_VALUES[b.captured] || 0) - (CC.PIECE_VALUES[a.captured] || 0))[0];
+      const capName = CC.PIECE_NAMES_PT[biggest.captured];
+      if (playedList.length >= 3 && first.san.includes("+")) {
+        return `Por que funcionou: ${first.san} deu xeque obrigando o Rei a sair e permitiu ganhar o ${capName} adversário (${lineStr})!`;
+      }
+      if (playedList.length >= 3) {
+        return `Por que funcionou: golpe tático (${lineStr}) que quebra a defesa adversária e ganha o ${capName} (+${matGain} pts)!`;
+      }
+      return `Por que ${first.san} era o melhor: o ${capName} adversário estava sem proteção (ou em desvantagem) — ganho limpo de material!`;
+    }
+
+    if (first.san.includes("+")) {
+      return `Por que ${first.san} era o melhor: dá xeque ganhando tempo e tomando a iniciativa da posição!`;
+    }
+
+    const pName = CC.PIECE_NAMES_PT[first.piece];
+    return `Por que ${first.san} era o melhor: coloca seu ${pName} numa casa mais ativa/segura, defendendo sua posição e preparando contra-ataque.`;
+  };
+
+  /* -----------------------------------------------------------------------
+     3. TELA 1: HOJE (Perfil Chess.com, Ciclos Reversíveis e Partidas)
      ----------------------------------------------------------------------- */
   const renderHomeUI = () => {
     const user = CC.store.chesscomUser;
@@ -221,7 +285,7 @@
   };
 
   /* -----------------------------------------------------------------------
-     3. TELA 3: TREINO (Meus Erros, Diagnóstico, Academia e Aquecimento)
+     4. TELA 3: TREINO (Meus Erros, Academia e Aquecimento no Seu Ritmo)
      ----------------------------------------------------------------------- */
   const updateMistakesUI = () => {
     const counts = getBucketCounts();
@@ -248,14 +312,48 @@
     }
   };
 
-  const setPuzzleFeedback = (type, text) => {
-    if (!text) {
+  const setPuzzleFeedback = (type, title, detail = "") => {
+    if (!title) {
       DOM.puzzleFeedback.className = "feedback-box hidden";
-      DOM.puzzleFeedback.textContent = "";
+      DOM.puzzleFeedback.innerHTML = "";
       return;
     }
     DOM.puzzleFeedback.className = `feedback-box ${type}`;
-    DOM.puzzleFeedback.textContent = text;
+    DOM.puzzleFeedback.innerHTML = detail
+      ? `<div>${title}</div><div style="font-weight:500;opacity:0.92;margin-top:5px;font-size:12.5px">💡 ${detail}</div>`
+      : title;
+  };
+
+  const updateNextButtonLabel = () => {
+    if (tr.warmupActive) {
+      const isLast = tr.warmupIndex >= tr.warmupQueue.length - 1;
+      if (tr.solvedCurrent) {
+        DOM.btnPuzzleNext.textContent = isLast
+          ? "🏁 Concluir Aquecimento"
+          : `Próximo (${tr.warmupIndex + 2}/${tr.warmupQueue.length}) →`;
+      } else {
+        DOM.btnPuzzleNext.textContent = isLast ? "Finalizar →" : "Pular →";
+      }
+    } else {
+      DOM.btnPuzzleNext.textContent = "Próximo →";
+    }
+  };
+
+  const showSolvedExplanation = async (pz, headerText, type = "success") => {
+    let why = explainPuzzleWhy(pz);
+    setPuzzleFeedback(type, headerText, why);
+
+    // Se for um erro real de partida com 1 lance, busca também a continuação curta no Stockfish!
+    if (pz.category === "mistakes" && pz.moves.length === 1 && CC.Engine.isReady()) {
+      const fenAfter = tr.chess.fen();
+      const res = await CC.Engine.analyze(fenAfter, { depth: 8 });
+      if (tr.current === pz && res.pv && res.pv.length) {
+        const cont = CC.pvToSanLine(fenAfter, res.pv, 3);
+        if (cont) {
+          setPuzzleFeedback(type, headerText, `${why} Continuação provável: ${cont}.`);
+        }
+      }
+    }
   };
 
   const startWarmupSession = () => {
@@ -264,7 +362,6 @@
     const usedIds = new Set();
     const addUnique = (pz) => { if (pz && !usedIds.has(pz.id)) { usedIds.add(pz.id); queue.push(pz); } };
 
-    // 1. Até 50% da sua caixinha mais fraca (ex: Abertura!)
     const weak = getWeakestBucket();
     if (weak) {
       CC.store.mistakes
@@ -274,14 +371,12 @@
         .forEach(addUnique);
     }
 
-    // 2. Até 35% de erros das outras caixinhas
     CC.store.mistakes
       .filter((m) => !usedIds.has(m.id))
       .sort((a, b) => (a.hits || 0) - (b.hits || 0))
       .slice(0, Math.ceil(targetCount * 0.35))
       .forEach(addUnique);
 
-    // 3. Completa com exercícios da Academia calibrados para seu rating do Chess.com
     const myRating = CC.getUserCalibratedRating();
     const academySorted = [...(window.CHESS_PUZZLES || [])].sort(
       (a, b) => Math.abs(a.rating - myRating) - Math.abs(b.rating - myRating)
@@ -346,6 +441,7 @@
           ? "Revise uma partida do Chess.com e clique em 'Salvar Erros no Meu Treino' para treinar suas próprias gafes aqui!"
           : "Confira no GitHub se o arquivo puzzles.js está salvo com esse nome exato.";
         setPuzzleFeedback(null, "");
+        updateNextButtonLabel();
         DOM.topName.textContent = "Adversário";
         DOM.bottomName.textContent = "Você";
         CC.renderBoard();
@@ -396,6 +492,7 @@
 
     DOM.btnDeleteMistake.classList.toggle("hidden", !isMistake || tr.warmupActive);
     setPuzzleFeedback(null, "");
+    updateNextButtonLabel();
 
     if (tr.warmupActive) {
       DOM.puzzleProgressNote.textContent = `Aquecimento do Ciclo #${CC.store.cycle.num}`;
@@ -470,25 +567,14 @@
       }
       CC.saveStore();
       updateMistakesUI();
+      updateNextButtonLabel();
 
-      if (tr.warmupActive) {
-        const nextIdx = tr.warmupIndex + 1;
-        if (nextIdx < tr.warmupQueue.length) {
-          setPuzzleFeedback("success", `🎉 Acertou! Indo para o exercício ${nextIdx + 1} de ${tr.warmupQueue.length}...`);
-          setTimeout(() => {
-            if (tr.warmupActive) { tr.warmupIndex = nextIdx; loadTrainPuzzle(tr.warmupQueue[nextIdx]); }
-          }, 1200);
-        } else {
-          tr.warmupActive = false;
-          CC.store.cycle.warmupDone = true;
-          CC.saveStore();
-          setPuzzleFeedback("success", "🔥 Aquecimento concluído! Agora partiu jogar no Chess.com!");
-          checkCycleCompletion();
-          setTimeout(() => switchTab("hoje"), 1600);
-        }
-      } else {
-        setPuzzleFeedback("success", "🎉 Perfeito! Exercício concluído! Clique em 'Próximo →'.");
-      }
+      // Mostra a explicação do PORQUÊ funcionou e aguarda você clicar em Próximo!
+      const isLastWarmup = tr.warmupActive && tr.warmupIndex >= tr.warmupQueue.length - 1;
+      const header = isLastWarmup
+        ? "🔥 Último exercício concluído! Clique em 'Concluir Aquecimento' quando terminar de ler."
+        : "🎉 Perfeito! Leia a ideia abaixo e clique em Próximo quando estiver pronto:";
+      showSolvedExplanation(pz, header, "success");
       return;
     }
 
@@ -515,7 +601,7 @@
   };
 
   /* -----------------------------------------------------------------------
-     4. Navegação Entre Abas & Eventos
+     5. Navegação Entre Abas & Eventos
      ----------------------------------------------------------------------- */
   const switchTab = (tabName) => {
     CC.Review.exitSpecialReviewModes(false);
@@ -548,6 +634,7 @@
         loadTrainPuzzle();
       } else if (tr.current) {
         updateMistakesUI();
+        updateNextButtonLabel();
         CC.updateEvalBar(0, null, false);
         DOM.openingPill.classList.add("hidden");
         const turn = tr.chess.turn();
@@ -700,7 +787,8 @@
         if (st.activeTab !== "train" || tr.current !== pz) return;
         if (tr.step >= pz.moves.length) {
           tr.locked = false; tr.solvedCurrent = true;
-          setPuzzleFeedback("info", "Sequência exibida! Clique em 'Repetir' ou 'Próximo →'.");
+          updateNextButtonLabel();
+          showSolvedExplanation(pz, "👁️ Solução exibida! Entenda a ideia antes de seguir:", "info");
           return;
         }
         const u = pz.moves[tr.step];
@@ -717,10 +805,21 @@
     });
 
     DOM.btnPuzzleRetry.addEventListener("click", () => { if (tr.current) loadTrainPuzzle(tr.current); });
+
     DOM.btnPuzzleNext.addEventListener("click", () => {
       if (tr.warmupActive) {
         const nextIdx = tr.warmupIndex + 1;
-        if (nextIdx < tr.warmupQueue.length) { tr.warmupIndex = nextIdx; loadTrainPuzzle(tr.warmupQueue[nextIdx]); }
+        if (nextIdx < tr.warmupQueue.length) {
+          tr.warmupIndex = nextIdx;
+          loadTrainPuzzle(tr.warmupQueue[nextIdx]);
+        } else {
+          tr.warmupActive = false;
+          CC.store.cycle.warmupDone = true;
+          CC.saveStore();
+          checkCycleCompletion();
+          CC.showToast("🔥 Aquecimento concluído! Agora partiu jogar no Chess.com!");
+          switchTab("hoje");
+        }
       } else {
         loadTrainPuzzle();
       }
