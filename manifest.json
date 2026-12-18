@@ -1,11 +1,11 @@
 {
-  "name": "ChessCoach - Treinador de Xadrez",
+  "name": "ChessCoach — Dojo de Xadrez",
   "short_name": "ChessCoach",
-  "description": "Exercícios de xadrez, analisador de partidas gratuito e treino contra bot.",
+  "description": "Seu companheiro de treino e revisão para o Chess.com.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#161512",
-  "theme_color": "#161512",
+  "background_color": "#070708",
+  "theme_color": "#070708",
   "orientation": "portrait-primary",
   "icons": [
     {
