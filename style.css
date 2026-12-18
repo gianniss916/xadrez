@@ -1,5 +1,5 @@
 /* =========================================================================
-   ChessCoach v3.0 — Estética Vidro Escuro, Marfim Quente & Bronze
+   ChessCoach v3.1 — Estética Vidro Escuro, Marfim Quente & Bronze
    ========================================================================= */
 :root {
   --bg: #070708;
@@ -17,12 +17,13 @@
   --warn: #d49a3a;
   --danger: #c94a4a;
 
-  /* Cores de avaliação refinadas */
+  /* Cores de avaliação (estilo Chess.com refinado) */
   --cls-book: #b89c78;
   --cls-brilliant: #26c2a3;
   --cls-best: #6f9e75;
   --cls-good: #7aa2b8;
   --cls-inacc: #d49a3a;
+  --cls-miss: #e05a6d;
   --cls-mistake: #d97838;
   --cls-blunder: #c94a4a;
 
@@ -145,7 +146,6 @@ h1, h2, h3, .brand {
   gap: 6px;
 }
 
-/* Navegação flutuante em pílula no celular */
 .org-tabs {
   position: fixed;
   left: 16px;
@@ -309,6 +309,12 @@ h1, h2, h3, .brand {
   background: var(--sail);
 }
 
+.btn.explore-on {
+  background: rgba(38, 194, 163, 0.22);
+  border-color: var(--cls-brilliant);
+  color: var(--cls-brilliant);
+}
+
 .btn.full {
   width: 100%;
   padding: 11px 14px;
@@ -406,7 +412,7 @@ h1, h2, h3, .brand {
 }
 
 /* =========================================================================
-   Tela 1: Hoje (Perfil, Ciclo de Sessão e Partidas)
+   Tela 1: Hoje (Perfil, Ciclo Editável e Partidas)
    ========================================================================= */
 .connect-row {
   display: flex;
@@ -429,6 +435,29 @@ h1, h2, h3, .brand {
 }
 .stat-pill span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
 .stat-pill b { font-size: 19px; font-weight: 800; color: var(--sail); font-variant-numeric: tabular-nums; }
+
+.stat-ctrl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tiny-x-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.tiny-x-btn:hover { color: var(--ink); border-color: var(--accent); }
 
 .cycle-steps {
   display: grid;
@@ -460,10 +489,13 @@ h1, h2, h3, .brand {
   border: 1px solid var(--border);
   display: grid;
   place-items: center;
+  font: inherit;
   font-size: 12.5px;
   font-weight: 800;
   color: var(--ink);
+  cursor: pointer;
 }
+.step-num:hover { border-color: var(--accent); }
 
 .cycle-step.done .step-num {
   background: var(--done);
@@ -489,20 +521,26 @@ h1, h2, h3, .brand {
   display: flex;
   gap: 6px;
   flex-shrink: 0;
+  align-items: center;
 }
 
 .step-badge {
+  font: inherit;
   font-size: 11.5px;
   font-weight: 700;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
   background: var(--surface);
+  border: 1px solid var(--border);
   color: var(--muted);
   white-space: nowrap;
+  cursor: pointer;
 }
+.step-badge:hover { border-color: var(--accent); color: var(--ink); }
 
 .cycle-step.done .step-badge {
   background: rgba(111, 158, 117, 0.22);
+  border-color: rgba(111, 158, 117, 0.45);
   color: var(--done);
 }
 
@@ -532,9 +570,7 @@ h1, h2, h3, .brand {
   background: var(--accent-light);
 }
 
-.game-item-main {
-  min-width: 0;
-}
+.game-item-main { min-width: 0; }
 
 .game-item-title {
   font-size: 13.5px;
@@ -807,6 +843,7 @@ h1, h2, h3, .brand {
 .move-badge.best { background: var(--cls-best); color: #0f1a10; }
 .move-badge.good { background: var(--cls-good); color: #0d161c; }
 .move-badge.inaccuracy { background: var(--cls-inacc); color: #1a150b; }
+.move-badge.miss { background: var(--cls-miss); color: #fff; }
 .move-badge.mistake { background: var(--cls-mistake); }
 .move-badge.blunder { background: var(--cls-blunder); }
 
@@ -819,7 +856,13 @@ h1, h2, h3, .brand {
   pointer-events: none;
 }
 
-/* Barra de Navegação Colada ao Tabuleiro (Zero rolagem no celular!) */
+/* Barra de Navegação + Momento-Chave + Explorar Colados ao Tabuleiro */
+.board-review-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .board-nav-bar {
   display: grid;
   grid-template-columns: auto auto 1fr auto auto;
@@ -841,8 +884,14 @@ h1, h2, h3, .brand {
   text-overflow: ellipsis;
 }
 
+.board-sub-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
 /* =========================================================================
-   Painéis Laterais (Revisão e Treino)
+   Painéis Laterais (Revisão, Boletim & Treino)
    ========================================================================= */
 .panel-section {
   width: 100%;
@@ -900,14 +949,13 @@ h1, h2, h3, .brand {
 }
 
 /* Coach Card */
-.coach-card {
-  border-left: 4px solid var(--accent);
-}
+.coach-card { border-left: 4px solid var(--accent); }
 .coach-card.book { border-left-color: var(--cls-book); }
 .coach-card.brilliant { border-left-color: var(--cls-brilliant); }
 .coach-card.best { border-left-color: var(--cls-best); }
 .coach-card.good { border-left-color: var(--cls-good); }
 .coach-card.inaccuracy { border-left-color: var(--cls-inacc); }
+.coach-card.miss { border-left-color: var(--cls-miss); }
 .coach-card.mistake { border-left-color: var(--cls-mistake); }
 .coach-card.blunder { border-left-color: var(--cls-blunder); }
 
@@ -920,6 +968,16 @@ h1, h2, h3, .brand {
 
 .coach-badge { font-size: 17px; }
 .coach-text { font-size: 13.5px; color: var(--muted); line-height: 1.48; }
+
+.coach-best-why {
+  font-size: 12.8px;
+  color: var(--ink);
+  background: rgba(111, 158, 117, 0.12);
+  border: 1px solid rgba(111, 158, 117, 0.35);
+  border-radius: 12px;
+  padding: 9px 11px;
+  line-height: 1.45;
+}
 
 .coach-actions {
   display: flex;
@@ -940,17 +998,82 @@ h1, h2, h3, .brand {
   font-weight: 700;
 }
 
-.review-cta-row {
-  display: grid;
-  gap: 8px;
-}
-
 .inline-select {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
   color: var(--muted);
+}
+
+/* Boletim da Partida (Eval Graph + Rating + Notas por Fase) */
+.eval-graph-wrap {
+  width: 100%;
+  height: 74px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #1d1a18;
+  cursor: pointer;
+}
+
+.eval-graph {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.report-hero-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.report-metric {
+  background: rgba(12, 11, 10, 0.62);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.report-metric b {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--sail);
+  font-variant-numeric: tabular-nums;
+}
+
+.phase-grades {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.phase-item {
+  background: rgba(12, 11, 10, 0.62);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 6px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.phase-item span {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.phase-item strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
 }
 
 .summary-grid {
@@ -976,6 +1099,7 @@ h1, h2, h3, .brand {
 .sum-item.book .sum-val { color: var(--cls-book); }
 .sum-item.brilliant .sum-val { color: var(--cls-brilliant); }
 .sum-item.best .sum-val { color: var(--cls-best); }
+.sum-item.miss .sum-val { color: var(--cls-miss); }
 .sum-item.mistake .sum-val { color: var(--cls-mistake); }
 .sum-item.blunder .sum-val { color: var(--cls-blunder); }
 
@@ -1027,6 +1151,7 @@ h1, h2, h3, .brand {
 .move-tag.best { color: var(--cls-best); }
 .move-tag.good { color: var(--cls-good); }
 .move-tag.inaccuracy { color: var(--cls-inacc); }
+.move-tag.miss { color: var(--cls-miss); }
 .move-tag.mistake { color: var(--cls-mistake); }
 .move-tag.blunder { background: var(--cls-blunder); color: #fff; }
 
@@ -1179,7 +1304,7 @@ h1, h2, h3, .brand {
 }
 
 /* =========================================================================
-   Responsividade Mobile (Tabuleiro + Controles sem precisar rolar!)
+   Responsividade Mobile
    ========================================================================= */
 @media (max-width: 879px) {
   .container {
