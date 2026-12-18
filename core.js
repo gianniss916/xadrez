@@ -472,12 +472,21 @@ window.CC = window.CC || {};
     if (mate !== null && mate !== undefined) whitePct = mate > 0 ? 97 : 3;
     else whitePct = Math.max(4, Math.min(96, CC.cpToWinPct(cp || 0)));
 
-    const fillPct = CC.state.flipped ? 100 - whitePct : whitePct;
-    CC.DOM.evalFill.style.height = `${fillPct}%`;
-    CC.DOM.evalText.textContent = CC.formatEvalText(cp, mate);
+    const wrap = CC.DOM.evalWrap;
+    const fill = CC.DOM.evalFill;
+    const txt = CC.DOM.evalText;
+
+    // Brancas embaixo -> parte branca cresce de baixo pra cima
+    // Pretas embaixo (virado) -> parte branca vai pro topo e parte preta cresce de baixo pra cima!
+    wrap.style.justifyContent = CC.state.flipped ? "flex-start" : "flex-end";
+    fill.style.height = `${whitePct}%`;
+    txt.textContent = CC.formatEvalText(cp, mate);
 
     const blackBetter = mate !== null ? mate < 0 : (cp || 0) < 0;
-    CC.DOM.evalWrap.classList.toggle("black-adv", CC.state.flipped ? !blackBetter : blackBetter);
+    const textAtTop = CC.state.flipped ? !blackBetter : blackBetter;
+    txt.style.top = textAtTop ? "4px" : "auto";
+    txt.style.bottom = textAtTop ? "auto" : "4px";
+    txt.style.color = blackBetter ? "#ede6d8" : "#141210";
   };
 
   CC.uciToSan = (fen, uci) => {
