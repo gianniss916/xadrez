@@ -506,7 +506,10 @@
     DOM.moveList.querySelectorAll(".move-chip").forEach((el) => {
       const active = parseInt(el.dataset.idx, 10) === safeIdx;
       el.classList.toggle("active", active);
-      if (active) el.scrollIntoView({ block: "nearest" });
+      if (active) {
+        const box = DOM.moveList;
+        box.scrollTop = Math.max(0, el.offsetTop - box.offsetTop - box.clientHeight / 2);
+      }
     });
 
     if (rev.analyzed) renderEvalGraph();
