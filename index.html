@@ -3,60 +3,176 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#161512" />
+  <meta name="theme-color" content="#070708" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>ChessCoach • Treinador de Xadrez</title>
-  <link rel="manifest" href="./manifest.json?v=4" />
+  <title>ChessCoach • Dojo de Xadrez</title>
+  <link rel="manifest" href="./manifest.json?v=30" />
   <link rel="icon" type="image/svg+xml" href="https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/wN.svg" />
-  <link rel="stylesheet" href="./style.css?v=4" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css?v=30" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 </head>
 <body>
-  <!-- Cabeçalho -->
+  <!-- Topbar vidro -->
   <header class="topbar">
-    <div class="brand">
-      <img src="https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/wN.svg" alt="Cavalo" class="brand-icon" />
-      <span>ChessCoach <small style="font-size:0.68rem;opacity:0.6;font-weight:600">v2.2</small></span>
-    </div>
+    <div class="topbar-inner">
+      <div class="top-left">
+        <img src="https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/cburnett/wN.svg" alt="Cavalo" class="brand-icon" />
+        <div>
+          <div class="brand">ChessCoach <small class="ver-tag">v3.0</small></div>
+          <div class="sync-row" id="engine-status">
+            <span class="sync-dot warn" id="engine-dot"></span>
+            <span id="engine-txt">Iniciando Stockfish...</span>
+          </div>
+        </div>
+      </div>
 
-    <nav class="nav-tabs" id="nav-tabs" aria-label="Abas principais">
-      <button class="nav-btn active" data-tab="puzzles">
-        <span class="nav-ico">🧩</span>
-        <span class="nav-txt">Exercícios</span>
-      </button>
-      <button class="nav-btn" data-tab="review">
-        <span class="nav-ico">🔍</span>
-        <span class="nav-txt">Revisar</span>
-      </button>
-      <button class="nav-btn" data-tab="bot">
-        <span class="nav-ico">🤖</span>
-        <span class="nav-txt">Jogar Bot</span>
-      </button>
-    </nav>
-
-    <div class="engine-badge" id="engine-status" title="Status do motor Stockfish">
-      <span class="dot loading"></span>
-      <span class="engine-txt">Carregando...</span>
+      <div class="top-actions">
+        <button class="btn mini" id="btn-open-pgn-top" title="Colar PGN de qualquer partida">📋 PGN</button>
+        <button class="btn mini" id="btn-sound" title="Ligar/Desligar som">🔊</button>
+      </div>
     </div>
   </header>
 
-  <!-- Conteúdo Principal -->
-  <main class="app-layout">
+  <!-- Navegação flutuante em pílula (Celular) / Barra limpa (Desktop) -->
+  <nav class="org-tabs" id="nav-tabs" aria-label="Navegação principal">
+    <button class="org-tab active" data-tab="hoje">
+      <span>🏠</span>
+      <small>Hoje</small>
+    </button>
+    <button class="org-tab" data-tab="review">
+      <span>🔍</span>
+      <small>Revisão</small>
+    </button>
+    <button class="org-tab" data-tab="train">
+      <span>🧩</span>
+      <small>Treino</small>
+    </button>
+  </nav>
+
+  <!-- ========================================================= -->
+  <!-- TELA 1: HOJE (PERFIL CHESS.COM + CICLO + PARTIDAS)        -->
+  <!-- ========================================================= -->
+  <main class="container mod-hoje" id="view-hoje">
+    <!-- Perfil & Rating Chess.com -->
+    <section class="glass-card hero-card">
+      <div class="hero-top">
+        <div>
+          <span class="sec-title">Seu Perfil Chess.com</span>
+          <h1 id="home-greeting">Conecte sua conta</h1>
+          <p class="sub" id="home-subtitle">Puxe seu rating e suas partidas automaticamente para treinar sem pagar caro.</p>
+        </div>
+        <button class="btn mini hidden" id="btn-change-user">Trocar conta</button>
+      </div>
+
+      <div class="connect-row" id="home-connect-row">
+        <input type="text" class="inp" id="home-user-input" placeholder="Seu usuário do Chess.com" autocomplete="off" />
+        <button class="btn primary" id="btn-home-connect">Conectar</button>
+      </div>
+
+      <div class="stats-strip hidden" id="home-ratings-strip">
+        <div class="stat-pill">
+          <span>Rápidas</span>
+          <b id="rating-rapid">--</b>
+        </div>
+        <div class="stat-pill">
+          <span>Blitz</span>
+          <b id="rating-blitz">--</b>
+        </div>
+        <div class="stat-pill">
+          <span>Ciclos hoje</span>
+          <b id="sessions-today-count">0</b>
+        </div>
+      </div>
+    </section>
+
+    <!-- Protocolo / Ciclo de Treino -->
+    <section class="glass-card cycle-card">
+      <div class="sec-head">
+        <div>
+          <span class="sec-title">Protocolo de Evolução</span>
+          <h2 id="cycle-heading">Ciclo #1 do dia</h2>
+        </div>
+        <button class="btn mini" id="btn-new-cycle" title="Iniciar um novo ciclo completo">↻ Novo Ciclo</button>
+      </div>
+      <p class="sub">Faça quantos ciclos quiser no dia: aqueça nos seus erros, jogue no Chess.com e revise aqui.</p>
+
+      <div class="cycle-steps">
+        <!-- Passo 1: Aquecimento -->
+        <div class="cycle-step" id="step-warmup">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <div class="step-title">Aquecimento Inteligente</div>
+            <div class="sub" id="step-warmup-desc">6 exercícios focados nos seus maiores pontos de melhoria</div>
+          </div>
+          <button class="btn primary mini" id="btn-start-warmup">Começar</button>
+        </div>
+
+        <!-- Passo 2: Jogar no Chess.com -->
+        <div class="cycle-step" id="step-play">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <div class="step-title">Jogar 1 partida no Chess.com</div>
+            <div class="sub">Recomendado: Rápidas (10 min) para pensar com calma</div>
+          </div>
+          <div class="step-actions">
+            <a href="https://www.chess.com/play/online" target="_blank" rel="noopener" class="btn mini">Jogar ↗</a>
+            <button class="btn mini" id="btn-mark-played">✓ Feito</button>
+          </div>
+        </div>
+
+        <!-- Passo 3: Revisar & Corrigir -->
+        <div class="cycle-step" id="step-review">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <div class="step-title">Revisar e corrigir suas gafes</div>
+            <div class="sub" id="step-review-desc">Abra sua partida abaixo, corrija os erros e salve no treino</div>
+          </div>
+          <span class="step-badge" id="step-review-badge">Pendente</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Últimas Partidas do Chess.com -->
+    <section class="glass-card">
+      <div class="sec-head">
+        <div>
+          <span class="sec-title">Suas Partidas</span>
+          <h2>Últimos jogos no Chess.com</h2>
+        </div>
+        <div class="step-actions">
+          <button class="btn mini" id="btn-refresh-games">↻ Atualizar</button>
+          <button class="btn mini" id="btn-home-pgn">📋 Colar PGN</button>
+        </div>
+      </div>
+
+      <div class="games-list" id="home-games-list">
+        <p class="sub">Conecte seu usuário acima para ver suas partidas recentes, ou clique em "Colar PGN" para revisar jogos contra robôs.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- TELA 2 & 3: WORKSPACE COM TABULEIRO (REVISÃO E TREINO)    -->
+  <!-- ========================================================= -->
+  <main class="container board-workspace hidden" id="view-workspace">
     <!-- Coluna do Tabuleiro -->
     <section class="board-section">
-      <!-- Barra superior (jogador de cima) -->
-      <div class="player-bar" id="top-player-bar">
+      <!-- Barra superior -->
+      <div class="player-bar">
         <div class="player-info">
-          <span class="player-avatar" id="top-avatar">♟</span>
           <span class="player-name" id="top-name">Adversário</span>
+          <span class="player-extra" id="top-extra"></span>
         </div>
-        <div class="player-extra" id="top-extra"></div>
+        <span class="opening-pill hidden" id="opening-pill">📖 Abertura</span>
       </div>
 
       <!-- Eval Bar + Tabuleiro -->
       <div class="board-stage">
-        <div class="eval-bar-wrap hidden" id="eval-bar-wrap" title="Barra de avaliação">
+        <div class="eval-bar-wrap hidden" id="eval-bar-wrap" title="Avaliação da posição">
           <div class="eval-bar-fill" id="eval-bar-fill"></div>
           <span class="eval-bar-text" id="eval-bar-text">0.0</span>
         </div>
@@ -68,17 +184,22 @@
         </div>
       </div>
 
-      <!-- Barra inferior (jogador de baixo) -->
-      <div class="player-bar" id="bottom-player-bar">
+      <!-- Barra inferior -->
+      <div class="player-bar">
         <div class="player-info">
-          <span class="player-avatar" id="bottom-avatar">♙</span>
           <span class="player-name" id="bottom-name">Você</span>
           <span class="player-extra" id="bottom-extra"></span>
         </div>
-        <div class="board-quick-actions">
-          <button class="icon-btn" id="btn-flip" title="Virar tabuleiro">⇅</button>
-          <button class="icon-btn" id="btn-sound" title="Ligar/Desligar som">🔊</button>
-        </div>
+        <button class="btn mini" id="btn-flip" title="Virar tabuleiro">⇅ Virar</button>
+      </div>
+
+      <!-- Barra de Navegação Colada no Tabuleiro (Zero rolagem no celular!) -->
+      <div class="board-nav-bar hidden" id="board-review-bar">
+        <button class="btn mini" id="btn-move-start" title="Início">⏮</button>
+        <button class="btn mini" id="btn-move-prev" title="Lance anterior">◀</button>
+        <div class="move-indicator" id="board-move-indicator">Início</div>
+        <button class="btn mini" id="btn-move-next" title="Próximo lance">▶</button>
+        <button class="btn mini" id="btn-move-end" title="Final">⏭</button>
       </div>
     </section>
 
@@ -86,270 +207,193 @@
     <section class="panel-section">
 
       <!-- ===================================== -->
-      <!-- ABA 1: ACADEMIA DE EXERCÍCIOS         -->
-      <!-- ===================================== -->
-      <div class="tab-panel active" id="panel-puzzles">
-        <div class="panel-header-row">
-          <h2>🧩 Exercícios</h2>
-          <div class="puzzle-stats">
-            <span class="stat-pill" title="Seu nível nos exercícios">⭐ <strong id="puzzle-rating">600</strong></span>
-            <span class="stat-pill" title="Sequência de acertos">🔥 <strong id="puzzle-streak">0</strong></span>
-          </div>
-        </div>
-
-        <!-- Categorias Principais -->
-        <div class="category-chips" id="puzzle-categories">
-          <button class="chip active" data-cat="tactics">Táticas</button>
-          <button class="chip" data-cat="mate1">Mate em 1</button>
-          <button class="chip" data-cat="mate2">Mate em 2</button>
-          <button class="chip" data-cat="mate3">Mate em 3</button>
-          <button class="chip" data-cat="mate4">Mate em 4</button>
-          <button class="chip" data-cat="mate5">Mate em 5</button>
-          <button class="chip" data-cat="mixed">🎲 Misto</button>
-          <button class="chip chip-mistakes" data-cat="mistakes">Meus Erros (<span id="mistakes-count">0</span>)</button>
-        </div>
-
-        <!-- Caixinhas Automáticas de Meus Erros -->
-        <div class="category-chips hidden" id="mistakes-subcats">
-          <button class="chip active" data-subcat="all">Todos (<span id="sub-count-all">0</span>)</button>
-          <button class="chip" data-subcat="abertura">📖 Abertura (<span id="sub-count-abertura">0</span>)</button>
-          <button class="chip" data-subcat="mate">💀 Mate Perdido (<span id="sub-count-mate">0</span>)</button>
-          <button class="chip" data-subcat="tatica">⚔️ Peça/Tática (<span id="sub-count-tatica">0</span>)</button>
-          <button class="chip" data-subcat="final">👑 Finais (<span id="sub-count-final">0</span>)</button>
-          <button class="chip" data-subcat="meio_jogo">🧠 Meio-Jogo (<span id="sub-count-meio_jogo">0</span>)</button>
-        </div>
-
-        <!-- Diagnóstico Automático do Treinador -->
-        <div class="feedback-box info hidden" id="mistakes-diagnosis"></div>
-
-        <!-- Cartão de Status do Exercício -->
-        <div class="card puzzle-card" id="puzzle-card">
-          <div class="puzzle-meta">
-            <span class="badge" id="puzzle-theme-badge">Tática</span>
-            <span class="puzzle-difficulty" id="puzzle-diff-label">Nível 600</span>
-          </div>
-          <h3 id="puzzle-title">Encontre o melhor lance</h3>
-          <p class="puzzle-desc" id="puzzle-desc">Brancas jogam. Observe bem as peças sem proteção.</p>
-          <div class="feedback-box hidden" id="puzzle-feedback"></div>
-        </div>
-
-        <!-- Botões do Exercício -->
-        <div class="btn-grid-2">
-          <button class="btn btn-secondary" id="btn-puzzle-hint">💡 Dica</button>
-          <button class="btn btn-secondary" id="btn-puzzle-solution">👁️ Solução</button>
-          <button class="btn btn-secondary" id="btn-puzzle-retry">🔄 Repetir</button>
-          <button class="btn btn-primary" id="btn-puzzle-next">➡️ Próximo</button>
-        </div>
-
-        <button class="btn btn-small btn-secondary full-width hidden" id="btn-delete-mistake">
-          🗑️ Já dominei este erro (remover da lista)
-        </button>
-
-        <p class="helper-note" id="puzzle-progress-note">Progresso salvo automaticamente neste aparelho.</p>
-      </div>
-
-      <!-- ===================================== -->
-      <!-- ABA 2: REVISAR PARTIDA (ANALISADOR)   -->
+      <!-- PAINEL: REVISÃO DE PARTIDA            -->
       <!-- ===================================== -->
       <div class="tab-panel" id="panel-review">
-        <div class="panel-header-row">
-          <h2>🔍 Revisar Partida</h2>
-          <button class="btn btn-small btn-secondary hidden" id="btn-toggle-import">📥 Importar outra</button>
-        </div>
-
-        <!-- Bloco de Importação -->
-        <div class="card" id="import-box">
-          <label class="field-label" for="chesscom-user">Importar do Chess.com (jogos contra pessoas)</label>
-          <div class="input-row">
-            <input type="text" id="chesscom-user" placeholder="Seu usuário no Chess.com" autocomplete="off" />
-            <button class="btn btn-primary" id="btn-fetch-chesscom">Buscar</button>
-          </div>
-          <div class="games-list hidden" id="chesscom-games-list"></div>
-
-          <div class="divider"><span>ou cole o PGN (inclusive jogos contra bots)</span></div>
-
-          <textarea id="pgn-input" rows="4" placeholder="Cole aqui o PGN da sua partida..."></textarea>
-          <div class="btn-row">
-            <button class="btn btn-primary full-width" id="btn-load-pgn">Carregar PGN</button>
-            <button class="btn btn-secondary" id="btn-load-sample" title="Carregar uma partida de exemplo para testar">Exemplo</button>
+        <!-- Estado vazio (nenhuma partida carregada) -->
+        <div class="glass-card empty-state" id="review-empty">
+          <h2>Nenhuma partida carregada</h2>
+          <p class="sub">Escolha uma partida recente na aba <strong>Hoje</strong> ou cole o PGN de qualquer jogo (inclusive contra os robôs do Chess.com).</p>
+          <div class="btn-stack">
+            <button class="btn primary full" id="btn-go-home-games">🏠 Ver minhas partidas do Chess.com</button>
+            <button class="btn full" id="btn-empty-pgn">📋 Colar PGN manualmente</button>
+            <button class="btn mini" id="btn-load-sample">⚡ Testar com partida de exemplo</button>
           </div>
         </div>
 
-        <!-- Bloco da Partida Carregada -->
-        <div class="hidden" id="review-workspace">
-          <!-- Controles de Análise -->
-          <div class="card review-top-card">
-            <div class="review-options-row">
-              <label class="inline-label">
-                Você jogou de:
-                <select id="review-perspective">
+        <!-- Workspace da partida carregada -->
+        <div class="review-stack hidden" id="review-active">
+          <!-- Progresso da análise -->
+          <div class="glass-card hidden" id="review-progress-wrap">
+            <div class="progress-label">
+              <span id="review-progress-text">Analisando partida...</span>
+              <span id="review-progress-pct">0%</span>
+            </div>
+            <div class="progress-bar"><div class="progress-fill" id="review-progress-fill"></div></div>
+          </div>
+
+          <!-- Cartão do Treinador (colado perto do tabuleiro!) -->
+          <div class="glass-card coach-card" id="coach-box">
+            <div class="coach-header">
+              <span class="coach-badge" id="coach-badge">🔍</span>
+              <strong id="coach-title">Partida pronta</strong>
+            </div>
+            <p class="coach-text" id="coach-text">Analisando seus lances...</p>
+
+            <!-- Apenas 3 ações limpas quando houver erro -->
+            <div class="coach-actions hidden" id="coach-actions">
+              <button class="btn primary mini" id="btn-retry-blunder">🎯 Corrigir</button>
+              <button class="btn mini" id="btn-show-refutation">⚔️ Punição</button>
+              <button class="btn mini" id="btn-reveal-best">👁️ Revelar</button>
+            </div>
+
+            <!-- Banner do modo tentativa -->
+            <div class="retry-banner hidden" id="retry-banner">
+              <span id="retry-banner-text">Tente achar uma jogada melhor no tabuleiro!</span>
+              <button class="btn mini" id="btn-exit-retry">Sair</button>
+            </div>
+          </div>
+
+          <!-- Ações Principais Pós-Análise -->
+          <div class="review-cta-row hidden" id="review-ctas">
+            <button class="btn primary full" id="btn-guided-mistakes">🎯 Corrigir Minhas Gafes</button>
+            <button class="btn full" id="btn-save-all-mistakes">📌 Salvar Erros no Treino</button>
+          </div>
+
+          <!-- Resumo Limpo da Partida -->
+          <div class="glass-card hidden" id="review-summary-card">
+            <div class="sec-head">
+              <span class="sec-title">Seu Desempenho</span>
+              <label class="inline-select">
+                <span>Sua cor:</span>
+                <select id="review-perspective" class="mini-sel">
                   <option value="w">Brancas</option>
                   <option value="b">Pretas</option>
                 </select>
               </label>
-              <button class="btn btn-primary" id="btn-start-analysis">⚡ Analisar Partida</button>
             </div>
 
-            <label class="toggle-item">
-              <span>👁️ Mostrar também erros do adversário</span>
-              <input type="checkbox" id="opt-review-opponent" />
-              <span class="toggle-switch"></span>
-            </label>
-
-            <div class="progress-wrap hidden" id="review-progress-wrap">
-              <div class="progress-bar"><div class="progress-fill" id="review-progress-fill"></div></div>
-              <span class="progress-text" id="review-progress-text">Analisando lance 0/0...</span>
-            </div>
-
-            <!-- Resumo pós-análise -->
-            <div class="summary-grid hidden" id="review-summary">
+            <div class="summary-grid">
               <div class="sum-item"><span class="sum-val" id="sum-accuracy">--%</span><span class="sum-lbl">Precisão</span></div>
-              <div class="sum-item best"><span class="sum-val" id="sum-best">0</span><span class="sum-lbl">⭐ Melhores</span></div>
-              <div class="sum-item inacc"><span class="sum-val" id="sum-inacc">0</span><span class="sum-lbl">?! Imprecis.</span></div>
+              <div class="sum-item book"><span class="sum-val" id="sum-book">0</span><span class="sum-lbl">📖 Livro</span></div>
+              <div class="sum-item brilliant"><span class="sum-val" id="sum-brilliant">0</span><span class="sum-lbl">!! Brilh.</span></div>
+              <div class="sum-item best"><span class="sum-val" id="sum-best">0</span><span class="sum-lbl">⭐ Ótimos</span></div>
               <div class="sum-item mistake"><span class="sum-val" id="sum-mistake">0</span><span class="sum-lbl">? Erros</span></div>
               <div class="sum-item blunder"><span class="sum-val" id="sum-blunder">0</span><span class="sum-lbl">?? Gafes</span></div>
             </div>
           </div>
 
-          <!-- Caixa do Treinador / Explicação do Lance -->
-          <div class="card coach-card" id="coach-box">
-            <div class="coach-header">
-              <span class="coach-badge" id="coach-badge">ℹ️</span>
-              <strong id="coach-title">Partida carregada</strong>
-            </div>
-            <p class="coach-text" id="coach-text">Clique em "Analisar Partida" para descobrir seus acertos, erros e gafes.</p>
-
-            <div class="coach-actions hidden" id="coach-actions">
-              <button class="btn btn-small btn-accent" id="btn-retry-blunder">🎯 Tentar Corrigir</button>
-              <button class="btn btn-small btn-secondary" id="btn-reveal-best">👁️ Ver Melhor Lance</button>
-              <button class="btn btn-small btn-secondary" id="btn-show-refutation">⚔️ Ver Punição</button>
-              <button class="btn btn-small btn-secondary" id="btn-save-mistake">📌 Salvar Erro</button>
-            </div>
-
-            <!-- Barra especial do Modo Corrigir Gafes -->
-            <div class="retry-banner hidden" id="retry-banner">
-              <span id="retry-banner-text">Tente jogar no tabuleiro um lance melhor!</span>
-              <button class="btn btn-small btn-secondary" id="btn-exit-retry">Sair</button>
-            </div>
-          </div>
-
-          <!-- Botões de Treino Rápido com os Erros da Partida -->
-          <button class="btn btn-accent full-width hidden" id="btn-guided-mistakes">
-            🎯 Modo Corrigir Minhas Gafes
-          </button>
-          <button class="btn btn-secondary full-width hidden" id="btn-save-all-mistakes">
-            📌 Salvar Todos os Meus Erros na Academia
-          </button>
-
-          <!-- Controles de Navegação dos Lances -->
-          <div class="nav-moves-bar">
-            <button class="btn btn-secondary" id="btn-move-start" title="Início">⏮</button>
-            <button class="btn btn-secondary" id="btn-move-prev" title="Anterior">◀</button>
-            <button class="btn btn-secondary" id="btn-move-next" title="Próximo">▶</button>
-            <button class="btn btn-secondary" id="btn-move-end" title="Final">⏭</button>
-          </div>
-
           <!-- Lista de Lances -->
-          <div class="card move-list-card">
+          <div class="glass-card move-list-card">
+            <div class="sec-head">
+              <span class="sec-title">Lances da Partida</span>
+              <button class="btn mini hidden" id="btn-reanalyze">↻ Reanalisar</button>
+            </div>
             <div class="move-list" id="move-list"></div>
           </div>
         </div>
       </div>
 
       <!-- ===================================== -->
-      <!-- ABA 3: JOGAR CONTRA O BOT             -->
+      <!-- PAINEL: TREINO (DOJO PESSOAL)         -->
       <!-- ===================================== -->
-      <div class="tab-panel" id="panel-bot">
-        <div class="panel-header-row">
-          <h2>🤖 Jogar contra o Bot</h2>
+      <div class="tab-panel" id="panel-train">
+        <!-- Banner de Aquecimento do Ciclo -->
+        <div class="warmup-banner hidden" id="warmup-banner">
+          <div>
+            <strong id="warmup-title">🔥 Aquecimento do Ciclo</strong>
+            <div class="sub" id="warmup-sub">Exercício 1 de 6</div>
+          </div>
+          <button class="btn mini" id="btn-exit-warmup">Sair</button>
         </div>
 
-        <!-- Configurações da Partida -->
-        <div class="card bot-config-card">
-          <div class="config-grid">
-            <label class="field-group">
-              <span class="field-label">Sua cor</span>
-              <select id="bot-player-color">
-                <option value="w">Brancas</option>
-                <option value="b">Pretas</option>
-                <option value="r">Aleatório</option>
-              </select>
-            </label>
-            <label class="field-group">
-              <span class="field-label">Força do Bot</span>
-              <select id="bot-difficulty">
-                <option value="1">Iniciante (~600)</option>
-                <option value="4" selected>Fácil (~1000)</option>
-                <option value="8">Médio (~1400)</option>
-                <option value="13">Difícil (~1800)</option>
-                <option value="18">Mestre (~2200)</option>
-              </select>
-            </label>
-          </div>
-
-          <!-- Opções de Assistência Ao Vivo (separadas!) -->
-          <div class="toggles-list">
-            <label class="toggle-item">
-              <span>📊 Barra de Avaliação (Eval) ao vivo</span>
-              <input type="checkbox" id="opt-bot-eval" checked />
-              <span class="toggle-switch"></span>
-            </label>
-            <label class="toggle-item">
-              <span>🧠 Avaliar meus lances ao vivo</span>
-              <input type="checkbox" id="opt-bot-live-coach" checked />
-              <span class="toggle-switch"></span>
-            </label>
-            <label class="toggle-item">
-              <span>🎯 Mostrar qual era o melhor lance</span>
-              <input type="checkbox" id="opt-bot-show-best" />
-              <span class="toggle-switch"></span>
-            </label>
-            <label class="toggle-item">
-              <span>🔵 Mostrar casas válidas ao mexer</span>
-              <input type="checkbox" id="opt-bot-hints" checked />
-              <span class="toggle-switch"></span>
-            </label>
-          </div>
-
-          <div class="btn-row">
-            <button class="btn btn-primary full-width" id="btn-bot-new">▶️ Nova Partida</button>
-          </div>
+        <!-- Seletor Principal: Meus Erros vs Academia Base -->
+        <div class="tabs" id="train-mode-tabs">
+          <button class="tab active" data-mode="mistakes">📌 Meus Erros (<span id="mistakes-count">0</span>)</button>
+          <button class="tab" data-mode="academy">🎓 Academia Base</button>
         </div>
 
-        <!-- Card de Avaliação Ao Vivo durante o jogo -->
-        <div class="card coach-card" id="bot-live-card">
-          <div class="coach-header">
-            <span class="coach-badge" id="bot-coach-badge">🤖</span>
-            <strong id="bot-coach-title">Pronto para jogar</strong>
-          </div>
-          <p class="coach-text" id="bot-coach-text">Escolha o nível e clique em "Nova Partida", ou já faça seu primeiro lance no tabuleiro!</p>
-          <div class="coach-actions hidden" id="bot-live-actions">
-            <button class="btn btn-small btn-accent" id="btn-bot-retry-last">↩️ Tentar outro lance</button>
-          </div>
+        <!-- Caixinhas de Meus Erros -->
+        <div class="tabs compact-tabs" id="mistakes-subcats">
+          <button class="tab active" data-subcat="all">Todos (<span id="sub-count-all">0</span>)</button>
+          <button class="tab" data-subcat="abertura">📖 Abertura (<span id="sub-count-abertura">0</span>)</button>
+          <button class="tab" data-subcat="mate">💀 Mate (<span id="sub-count-mate">0</span>)</button>
+          <button class="tab" data-subcat="tatica">⚔️ Tática (<span id="sub-count-tatica">0</span>)</button>
+          <button class="tab" data-subcat="final">👑 Finais (<span id="sub-count-final">0</span>)</button>
+          <button class="tab" data-subcat="meio_jogo">🧠 Meio-Jogo (<span id="sub-count-meio_jogo">0</span>)</button>
         </div>
 
-        <!-- Ações durante o jogo -->
+        <!-- Filtros da Academia Base -->
+        <div class="tabs compact-tabs hidden" id="academy-subcats">
+          <button class="tab active" data-cat="recommended">⭐ Para seu nível</button>
+          <button class="tab" data-cat="tactics">Táticas</button>
+          <button class="tab" data-cat="mate1">Mate 1</button>
+          <button class="tab" data-cat="mate2">Mate 2</button>
+          <button class="tab" data-cat="mate3">Mate 3</button>
+          <button class="tab" data-cat="mate4">Mate 4</button>
+          <button class="tab" data-cat="mate5">Mate 5</button>
+          <button class="tab" data-cat="mixed">🎲 Misto</button>
+        </div>
+
+        <!-- Diagnóstico Automático -->
+        <div class="diag-box hidden" id="mistakes-diagnosis"></div>
+
+        <!-- Card do Exercício -->
+        <div class="glass-card puzzle-card" id="puzzle-card">
+          <div class="puzzle-meta">
+            <span class="badge type" id="puzzle-theme-badge">Treino</span>
+            <span class="sub" id="puzzle-diff-label">Nível 600</span>
+          </div>
+          <h3 id="puzzle-title">Encontre o melhor lance</h3>
+          <p class="sub" id="puzzle-desc">Observe bem a posição antes de mover.</p>
+          <div class="feedback-box hidden" id="puzzle-feedback"></div>
+        </div>
+
+        <!-- Controles do Exercício -->
         <div class="btn-grid-2">
-          <button class="btn btn-secondary" id="btn-bot-undo">↩️ Voltar Lance</button>
-          <button class="btn btn-secondary" id="btn-bot-hint">💡 Dica de Lance</button>
-          <button class="btn btn-secondary" id="btn-bot-resign">🏳️ Desistir</button>
-          <button class="btn btn-accent" id="btn-bot-review">🔍 Revisar Partida</button>
+          <button class="btn" id="btn-puzzle-hint">💡 Dica</button>
+          <button class="btn" id="btn-puzzle-solution">👁️ Solução</button>
+          <button class="btn" id="btn-puzzle-retry">↻ Repetir</button>
+          <button class="btn primary" id="btn-puzzle-next">Próximo →</button>
+        </div>
+
+        <div class="train-footer-row">
+          <span class="sub" id="puzzle-progress-note">Progresso salvo no aparelho.</span>
+          <button class="btn mini danger hidden" id="btn-delete-mistake">🗑️ Remover erro</button>
         </div>
       </div>
 
     </section>
   </main>
 
-  <!-- Modal de Promoção de Peão -->
-  <div class="modal-overlay hidden" id="promo-modal">
+  <!-- Modal Colar PGN -->
+  <div class="modal-backdrop hidden" id="pgn-modal">
     <div class="modal-box">
-      <h3>Promover peão para:</h3>
+      <div class="sec-head">
+        <h2>📋 Colar PGN da Partida</h2>
+        <button class="btn mini" id="btn-close-pgn">✕</button>
+      </div>
+      <p class="sub">Ótimo para partidas contra robôs do Chess.com (no final do jogo lá, clique em Compartilhar → Copiar PGN).</p>
+      <textarea id="pgn-input" class="inp" rows="6" placeholder="Cole aqui o PGN completo..."></textarea>
+      <div class="modal-foot">
+        <button class="btn mini" id="btn-modal-sample">Usar Exemplo</button>
+        <button class="btn primary" id="btn-load-pgn">Analisar Partida</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Promoção -->
+  <div class="modal-backdrop hidden" id="promo-modal">
+    <div class="modal-box promo-box">
+      <h2>Promover peão para:</h2>
       <div class="promo-choices" id="promo-choices"></div>
     </div>
   </div>
 
-  <!-- Scripts com ?v=4 para limpar o cache -->
-  <script src="./puzzles.js?v=4"></script>
-  <script src="./app.js?v=4"></script>
+  <!-- Toast Flutuante -->
+  <div class="toast" id="toast"></div>
+
+  <script src="./puzzles.js?v=30"></script>
+  <script src="./app.js?v=30"></script>
 </body>
 </html>
