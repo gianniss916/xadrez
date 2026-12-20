@@ -1,4 +1,4 @@
-const CACHE_NAME = 'noxchess-v1';
+const CACHE_NAME = 'noxchess-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -23,11 +23,9 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.url.includes('api.chess.com')) {
-    e.respondWith(fetch(e.request).catch(() => new Response('{}', { headers: { 'Content-Type': 'application/json' } })));
+  if (e.request.url.includes('api.chess.com') || e.request.url.includes('cdnjs.cloudflare.com')) {
+    e.respondWith(fetch(e.request).catch(() => new Response('', { status: 503 })));
     return;
   }
-  e.respondWith(
-    caches.match(e.request).then((cached) => cached || fetch(e.request))
-  );
+  e.respondWith(caches.match(e.request).then((cached) => cached || fetch(e.request)));
 });
