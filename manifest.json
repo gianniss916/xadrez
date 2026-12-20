@@ -1,0 +1,18 @@
+{
+  "name": "NoxChess — Treino & Review",
+  "short_name": "NoxChess",
+  "description": "PWA de treino diário de xadrez integrado ao Chess.com",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0F0E13",
+  "theme_color": "#0F0E13",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
